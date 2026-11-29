@@ -245,11 +245,19 @@ local function run()
                 fields = { "declarator" },
                 node_types = { "reference_declarator" },
                 anonymous_child_type = "&&",
-                unless_available = {
-                    language = "cpp",
-                    dimension = "standard",
-                    since = "cpp11",
-                },
+                unless_available = { language = "cpp", dimension = "standard", since = "cpp11" },
+            },
+            {
+                fields = { "declarator", "declarator" },
+                node_types = { "reference_declarator" },
+                anonymous_child_type = "&&",
+                unless_available = { language = "cpp", dimension = "standard", since = "cpp11" },
+            },
+            {
+                fields = { "declarator", "declarator", "declarator" },
+                node_types = { "reference_declarator" },
+                anonymous_child_type = "&&",
+                unless_available = { language = "cpp", dimension = "standard", since = "cpp11" },
             },
         }
         local cpp_rule = cppr[i]
@@ -276,11 +284,16 @@ local function run()
         "C++ callable and fallback paths must remain independent")
     local first_gate = cppr[1].syntax.exclusions.field_paths
     local second_gate = cppr[2].syntax.exclusions.field_paths
-    assert(first_gate ~= second_gate and first_gate[1] ~= second_gate[1]
-        and first_gate[1].fields ~= second_gate[1].fields
-        and first_gate[1].node_types ~= second_gate[1].node_types
-        and first_gate[1].unless_available ~= second_gate[1].unless_available,
-        "C++ callable and fallback reference availability declarations must remain independent")
+    assert(first_gate ~= second_gate,
+        "C++ callable and fallback availability lists must remain independent")
+    for _, first in ipairs(first_gate) do
+        for _, second in ipairs(second_gate) do
+            assert(first ~= second and first.fields ~= second.fields
+                and first.node_types ~= second.node_types
+                and first.unless_available ~= second.unless_available,
+                "C++ callable and fallback reference availability declarations must remain independent")
+        end
+    end
     assert(totals.missing == 0 and totals.false_binding == 0 and totals.links == 0 and totals.policy == 0,
         "definition parameter provenance mismatch: missing_binding=" .. totals.missing
         .. " false_binding=" .. totals.false_binding .. " wrong_links=" .. totals.links

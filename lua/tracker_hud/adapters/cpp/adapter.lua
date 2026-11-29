@@ -463,12 +463,19 @@ construct_schema.define(
     }
 )
 
--- Both ordinary and defaulted parameter roles use the same direct
+-- Both ordinary and defaulted roles share the exact direct and nested
 -- reference availability policy, with independently owned declarations.
-local function direct_rvalue_field_paths()
-    return {
-        {
-            fields = { "declarator" },
+-- These paths cover the certified zero, one and two pointer-wrapper depths.
+-- No arbitrary descendant or default-argument search is permitted.
+local function rvalue_field_paths()
+    local paths = {}
+    for _, fields in ipairs({
+        { "declarator" },
+        { "declarator", "declarator" },
+        { "declarator", "declarator", "declarator" },
+    }) do
+        paths[#paths + 1] = {
+            fields = fields,
             node_types = { "reference_declarator" },
             anonymous_child_type = "&&",
             unless_available = {
@@ -476,8 +483,9 @@ local function direct_rvalue_field_paths()
                 dimension = "standard",
                 since = "cpp11",
             },
-        },
-    }
+        }
+    end
+    return paths
 end
 
 
@@ -503,10 +511,10 @@ for _, spec in ipairs(M.scope_members.symbols) do
         }
         role.parent_path = nil
 
-        -- The direct reference wrapper shares its node type with lvalue
-        -- references. Only the anonymous rvalue token requires C++11.
+        -- Reference wrappers share their node type with lvalue references.
+        -- Only the exact anonymous rvalue token requires C++11.
         spec.syntax.exclusions = spec.syntax.exclusions or {}
-        spec.syntax.exclusions.field_paths = direct_rvalue_field_paths()
+        spec.syntax.exclusions.field_paths = rvalue_field_paths()
     end
     if node_type == "declaration" or node_type == "init_declarator" then
         spec.syntax.exclusions = spec.syntax.exclusions or {}
@@ -593,7 +601,7 @@ table.insert(
             fallback_node_type =
                 "identifier",
             binding_mutability = "unknown",
-            exclusions = { field_paths = direct_rvalue_field_paths() },
+            exclusions = { field_paths = rvalue_field_paths() },
             constraints = {
                 parent_paths = {
                     { "parameter_list", "function_declarator", "function_definition" },
@@ -625,7 +633,7 @@ table.insert(
             fallback_node_type =
                 "identifier",
             exclusions = {
-                field_paths = direct_rvalue_field_paths(),
+                field_paths = rvalue_field_paths(),
                 parent_paths = {
                     { "parameter_list", "function_declarator", "function_definition" },
                     { "parameter_list", "lambda_declarator", "lambda_expression" },

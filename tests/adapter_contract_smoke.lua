@@ -154,12 +154,26 @@ local function run()
         }
     end
     local function expected_rvalue_paths()
-        return {{
-            fields = { "declarator" },
-            node_types = { "reference_declarator" },
-            anonymous_child_type = "&&",
-            unless_available = { language = "cpp", dimension = "standard", since = "cpp11" },
-        }}
+        return {
+            {
+                fields = { "declarator" },
+                node_types = { "reference_declarator" },
+                anonymous_child_type = "&&",
+                unless_available = { language = "cpp", dimension = "standard", since = "cpp11" },
+            },
+            {
+                fields = { "declarator", "declarator" },
+                node_types = { "reference_declarator" },
+                anonymous_child_type = "&&",
+                unless_available = { language = "cpp", dimension = "standard", since = "cpp11" },
+            },
+            {
+                fields = { "declarator", "declarator", "declarator" },
+                node_types = { "reference_declarator" },
+                anonymous_child_type = "&&",
+                unless_available = { language = "cpp", dimension = "standard", since = "cpp11" },
+            },
+        }
     end
     local expected_defaulted = {
         scope_member_schema.named("optional_parameter_declaration", defaulted_name(), "parameter", {
@@ -233,25 +247,32 @@ local function run()
             "C must not inherit C++ defaulted parameter declarations")
     end
     print("PASS C++ defaulted parameter recursive name and callable/fallback role contract")
-    local parameter_gates = {}
+    local parameter_gates, path_entries = {}, {}
     for _, spec in ipairs(cpp.scope_members.symbols) do
         if spec.syntax.node_type == "parameter_declaration"
             or spec.syntax.node_type == "optional_parameter_declaration" then
             local paths = spec.syntax.exclusions.field_paths
             assert(vim.deep_equal(paths, expected_rvalue_paths()),
-                "C++ direct rvalue availability policy drift")
+                "C++ direct/nested rvalue availability policy drift")
             for _, other in ipairs(parameter_gates) do
-                assert(paths ~= other and paths[1] ~= other[1]
-                    and paths[1].fields ~= other[1].fields
-                    and paths[1].node_types ~= other[1].node_types
-                    and paths[1].unless_available ~= other[1].unless_available,
-                    "C++ direct rvalue availability declarations must remain independent")
+                assert(paths ~= other, "C++ parameter gate lists must remain independent")
+            end
+            for _, entry in ipairs(paths) do
+                for _, other in ipairs(path_entries) do
+                    assert(entry ~= other and entry.fields ~= other.fields
+                        and entry.node_types ~= other.node_types
+                        and entry.unless_available ~= other.unless_available,
+                        "C++ direct/nested rvalue availability declarations must remain independent")
+                end
+                path_entries[#path_entries + 1] = entry
             end
             parameter_gates[#parameter_gates + 1] = paths
         end
     end
     assert(#parameter_gates == 4, "C++ ordinary/defaulted parameter role count drift")
+    assert(#path_entries == 12, "C++ ordinary/defaulted availability path count drift")
     print("PASS C++ ordinary/defaulted direct rvalue availability policy and isolation")
+    print("PASS C++ ordinary/defaulted nested rvalue availability policy and isolation")
 
     local named_probe =
         scope_member_schema.named(
