@@ -73,7 +73,8 @@ local function run()
         }
         if adapter.name == "cpp" then
             table.insert(expected_name.recursive.container_node_types, "reference_declarator")
-            expected_name.recursive.single_named_child_node_types = { "reference_declarator" }
+            table.insert(expected_name.recursive.container_node_types, "parenthesized_declarator")
+            expected_name.recursive.single_named_child_node_types = { "reference_declarator", "parenthesized_declarator" }
         end
         for _, spec in ipairs(adapter.scope_members.symbols or {}) do
             if spec.syntax.node_type == "parameter_declaration" then
@@ -148,8 +149,8 @@ local function run()
             recursive = {
                 field = "declarator",
                 terminal_node_types = { "identifier" },
-                container_node_types = { "pointer_declarator", "array_declarator", "reference_declarator" },
-                single_named_child_node_types = { "reference_declarator" },
+                container_node_types = { "pointer_declarator", "array_declarator", "reference_declarator", "parenthesized_declarator" },
+                single_named_child_node_types = { "reference_declarator", "parenthesized_declarator" },
             },
         }
     end
@@ -159,7 +160,8 @@ local function run()
                 fields = { "declarator" },
                 recursive = {
                     field = "declarator",
-                    container_node_types = { "pointer_declarator", "array_declarator" },
+                    container_node_types = { "pointer_declarator", "array_declarator", "parenthesized_declarator" },
+                    single_named_child_node_types = { "parenthesized_declarator" },
                 },
                 node_types = { "reference_declarator" },
                 anonymous_child_type = "&&",
@@ -255,6 +257,7 @@ local function run()
                         and entry.node_types ~= other.node_types
                         and entry.recursive ~= other.recursive
                         and entry.recursive.container_node_types ~= other.recursive.container_node_types
+                        and entry.recursive.single_named_child_node_types ~= other.recursive.single_named_child_node_types
                         and entry.unless_available ~= other.unless_available,
                         "C++ direct/nested rvalue availability declarations must remain independent")
                 end
@@ -525,6 +528,24 @@ local function run()
             "invalid recursive field continuation accepted")
     end
     print("PASS constrained recursive field path exclusion contract")
+    local single_path = vim.deepcopy(recursive_probe)
+    local continuation = single_path.exclusions.field_paths[1].recursive
+    continuation.single_named_child_node_types = { "pointer_declarator" }
+    local child_ok, child_err = contract.validate_syntax(single_path, "probe.syntax")
+    assert(child_ok, tostring(child_err))
+    for _, invalid in ipairs({
+        false, "pointer_declarator", {}, { false },
+        { "pointer_declarator", "pointer_declarator" },
+        { "undeclared_container" },
+        { "pointer_declarator", extra = "array_declarator" },
+        { [1] = "pointer_declarator", [3] = "array_declarator" },
+    }) do
+        continuation.single_named_child_node_types = invalid
+        local accepted, err = contract.validate_syntax(single_path, "probe.syntax")
+        assert(not accepted and tostring(err):find(".recursive.single_named_child_node_types", 1, true),
+            "invalid single named child field continuation accepted")
+    end
+    print("PASS constrained single named child field path exclusion contract")
 
     for _, key in ipairs({ "constraints", "exclusions" }) do
         local probe = {

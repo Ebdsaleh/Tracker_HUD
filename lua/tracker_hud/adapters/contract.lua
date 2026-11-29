@@ -583,7 +583,8 @@ local function validate_exclusions(exclusions, path)
                     return path_error(where, "must be a table")
                 end
                 for key in pairs(recursive) do
-                    if key ~= "field" and key ~= "container_node_types" then
+                    if key ~= "field" and key ~= "container_node_types"
+                        and key ~= "single_named_child_node_types" then
                         return path_error(where, "unknown recursive field continuation key")
                     end
                 end
@@ -599,6 +600,20 @@ local function validate_exclusions(exclusions, path)
                         return path_error(where .. ".container_node_types", "must not contain duplicates")
                     end
                     seen[container] = true
+                end
+                if recursive.single_named_child_node_types ~= nil then
+                    local child_path = where .. ".single_named_child_node_types"
+                    local children = recursive.single_named_child_node_types
+                    local child_ok, child_err = validate_parent_path(children, child_path)
+                    if not child_ok then return false, child_err end
+                    local child_seen = {}
+                    for _, child_type in ipairs(children) do
+                        if child_seen[child_type] or not seen[child_type] then
+                            return path_error(child_path,
+                                "must be a unique subset of container_node_types")
+                        end
+                        child_seen[child_type] = true
+                    end
                 end
                 if core.is_table(entry.node_types) then
                     for _, terminal in ipairs(entry.node_types) do

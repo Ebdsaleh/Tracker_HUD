@@ -34,6 +34,10 @@ end
 local pointers = { "pointer_declarator" }
 local arrays = { "array_declarator" }
 local both = { "pointer_declarator", "array_declarator" }
+local function single_child(spec, types)
+    spec.recursive.single_named_child_node_types = types
+    return spec
+end
 local cases = {
     { label = "no exclusion", selected = "legacy", expected = all },
     { label = "legacy unconditional", selected = "modern", paths = { pointer() }, expected = { 1, 4 } },
@@ -87,6 +91,21 @@ local cases = {
         expected = { 1 } },
     { label = "recursive wrong initial field", selected = "legacy",
         paths = { recursive_path({ "type" }, { "identifier" }, nil, since, both) }, expected = all },
+    { label = "single child recursive pointers", selected = "legacy",
+        paths = { single_child(recursive_names(pointers, since), pointers) }, expected = { 4 } },
+    { label = "single child exclusive mode", selected = "legacy",
+        paths = { single_child(recursive_names(pointers, since, "type"), pointers) }, expected = { 4 } },
+    { label = "single child multiple named children rejected", selected = "legacy",
+        paths = { single_child(recursive_names(arrays, since), arrays) }, expected = { 2, 3, 4 } },
+    { label = "single child mixed field and named modes", selected = "legacy",
+        paths = { single_child(recursive_names(both, since), pointers) }, expected = {} },
+    { label = "single child available terminal", selected = "middle",
+        paths = { single_child(recursive_names(pointers, since), pointers) }, expected = all },
+    { label = "single child zero named children rejected", selected = "legacy",
+        paths = { single_child(recursive_path({ "declarator" }, { "pointer_declarator" },
+            "*", since, { "identifier" }), { "identifier" }) }, expected = { 1, 4 } },
+    { label = "single child exact anonymous terminal", selected = "legacy",
+        paths = { single_child(recursive_names(pointers, since, nil, "*"), pointers) }, expected = all },
 }
 
 local function field(node, name, kind)
@@ -116,19 +135,22 @@ local function inspect_grammar(root, buffer)
                 terminal = field(node, "declarator", "identifier")
             elseif line == 2 or line == 3 then
                 local outer = field(node, "declarator", "pointer_declarator")
-                assert(token_count(outer, "*", false) == 1, "outer anonymous pointer token drift")
+                assert(token_count(outer, "*", false) == 1 and outer:named_child_count() == 1,
+                    "outer anonymous pointer token/single named child drift")
                 if line == 2 then
                     assert(token_count(outer, "identifier", true) == 1
                         and token_count(outer, "identifier", false) == 0, "named child control drift")
                     terminal = field(outer, "declarator", "identifier")
                 else
                     local inner = field(outer, "declarator", "pointer_declarator")
-                    assert(token_count(inner, "*", false) == 1, "inner anonymous pointer token drift")
+                    assert(token_count(inner, "*", false) == 1 and inner:named_child_count() == 1,
+                        "inner anonymous pointer token/single named child drift")
                     terminal = field(inner, "declarator", "identifier")
                 end
             else
                 local outer = field(node, "declarator", "array_declarator")
                 local size = field(outer, "size", "binary_expression")
+                assert(outer:named_child_count() == 2, "multi-child array control drift")
                 assert(token_count(outer, "*", false) == 0 and token_count(size, "*", false) == 1
                     and token_count(outer, "[", false) == 1, "direct versus descendant token control drift")
                 terminal = field(outer, "declarator", "identifier")

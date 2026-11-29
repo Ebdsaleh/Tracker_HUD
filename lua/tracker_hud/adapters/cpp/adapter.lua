@@ -464,8 +464,8 @@ construct_schema.define(
 )
 
 -- Ordinary and defaulted roles independently own the same availability
--- policy. Follow only declared declarator fields through the field-bearing
--- pointer/array containers already used for parameter name extraction.
+-- policy. Follow declared pointer/array fields and singular parenthesized
+-- children, exactly as declared for parameter name extraction.
 -- No arbitrary descendant or default-argument search is permitted.
 local function rvalue_field_paths()
     return {
@@ -473,7 +473,8 @@ local function rvalue_field_paths()
             fields = { "declarator" },
             recursive = {
                 field = "declarator",
-                container_node_types = { "pointer_declarator", "array_declarator" },
+                container_node_types = { "pointer_declarator", "array_declarator", "parenthesized_declarator" },
+                single_named_child_node_types = { "parenthesized_declarator" },
             },
             node_types = { "reference_declarator" },
             anonymous_child_type = "&&",
@@ -497,7 +498,8 @@ for _, spec in ipairs(M.scope_members.symbols) do
     if node_type == "parameter_declaration" then
         local recursive = spec.syntax.fields.name.recursive
         table.insert(recursive.container_node_types, "reference_declarator")
-        recursive.single_named_child_node_types = { "reference_declarator" }
+        table.insert(recursive.container_node_types, "parenthesized_declarator")
+        recursive.single_named_child_node_types = { "reference_declarator", "parenthesized_declarator" }
 
         -- Extend both complementary callable/prototype roles using exact
         -- contiguous paths. The lambda construct's existing standard gate
@@ -588,8 +590,9 @@ table.insert(
                 terminal_node_types = { "identifier" },
                 container_node_types = {
                     "pointer_declarator", "array_declarator", "reference_declarator",
+                    "parenthesized_declarator",
                 },
-                single_named_child_node_types = { "reference_declarator" },
+                single_named_child_node_types = { "reference_declarator", "parenthesized_declarator" },
             },
         },
         "parameter",
@@ -620,8 +623,9 @@ table.insert(
                 terminal_node_types = { "identifier" },
                 container_node_types = {
                     "pointer_declarator", "array_declarator", "reference_declarator",
+                    "parenthesized_declarator",
                 },
-                single_named_child_node_types = { "reference_declarator" },
+                single_named_child_node_types = { "reference_declarator", "parenthesized_declarator" },
             },
         },
         "parameter",

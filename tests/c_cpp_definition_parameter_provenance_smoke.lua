@@ -231,7 +231,8 @@ local function run()
             "C parameter grammar must remain unchanged")
         local recursive = expected_cpp[i].syntax.fields.name.recursive
         table.insert(recursive.container_node_types, "reference_declarator")
-        recursive.single_named_child_node_types = { "reference_declarator" }
+        table.insert(recursive.container_node_types, "parenthesized_declarator")
+        recursive.single_named_child_node_types = { "reference_declarator", "parenthesized_declarator" }
         local expected_role = expected_cpp[i].syntax.constraints
             or expected_cpp[i].syntax.exclusions
         expected_role.parent_paths = {
@@ -245,7 +246,8 @@ local function run()
                 fields = { "declarator" },
                 recursive = {
                     field = "declarator",
-                    container_node_types = { "pointer_declarator", "array_declarator" },
+                    container_node_types = { "pointer_declarator", "array_declarator", "parenthesized_declarator" },
+                    single_named_child_node_types = { "parenthesized_declarator" },
                 },
                 node_types = { "reference_declarator" },
                 anonymous_child_type = "&&",
@@ -284,6 +286,7 @@ local function run()
                 and first.node_types ~= second.node_types
                 and first.recursive ~= second.recursive
                 and first.recursive.container_node_types ~= second.recursive.container_node_types
+                and first.recursive.single_named_child_node_types ~= second.recursive.single_named_child_node_types
                 and first.unless_available ~= second.unless_available,
                 "C++ callable and fallback reference availability declarations must remain independent")
         end
