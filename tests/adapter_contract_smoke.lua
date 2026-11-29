@@ -157,18 +157,10 @@ local function run()
         return {
             {
                 fields = { "declarator" },
-                node_types = { "reference_declarator" },
-                anonymous_child_type = "&&",
-                unless_available = { language = "cpp", dimension = "standard", since = "cpp11" },
-            },
-            {
-                fields = { "declarator", "declarator" },
-                node_types = { "reference_declarator" },
-                anonymous_child_type = "&&",
-                unless_available = { language = "cpp", dimension = "standard", since = "cpp11" },
-            },
-            {
-                fields = { "declarator", "declarator", "declarator" },
+                recursive = {
+                    field = "declarator",
+                    container_node_types = { "pointer_declarator", "array_declarator" },
+                },
                 node_types = { "reference_declarator" },
                 anonymous_child_type = "&&",
                 unless_available = { language = "cpp", dimension = "standard", since = "cpp11" },
@@ -261,6 +253,8 @@ local function run()
                 for _, other in ipairs(path_entries) do
                     assert(entry ~= other and entry.fields ~= other.fields
                         and entry.node_types ~= other.node_types
+                        and entry.recursive ~= other.recursive
+                        and entry.recursive.container_node_types ~= other.recursive.container_node_types
                         and entry.unless_available ~= other.unless_available,
                         "C++ direct/nested rvalue availability declarations must remain independent")
                 end
@@ -270,9 +264,10 @@ local function run()
         end
     end
     assert(#parameter_gates == 4, "C++ ordinary/defaulted parameter role count drift")
-    assert(#path_entries == 12, "C++ ordinary/defaulted availability path count drift")
+    assert(#path_entries == 4, "C++ ordinary/defaulted recursive availability path count drift")
     print("PASS C++ ordinary/defaulted direct rvalue availability policy and isolation")
     print("PASS C++ ordinary/defaulted nested rvalue availability policy and isolation")
+    print("PASS C++ ordinary/defaulted recursive rvalue availability policy and isolation")
 
     local named_probe =
         scope_member_schema.named(
@@ -504,6 +499,32 @@ local function run()
             "invalid conditional field path availability accepted")
     end
     print("PASS conditional anonymous-token field path exclusion contract")
+
+    local recursive_probe = vim.deepcopy(conditional_probe)
+    recursive_probe.exclusions.field_paths[1].recursive = {
+        field = "declarator",
+        container_node_types = { "pointer_declarator", "array_declarator" },
+    }
+    local recursive_ok, recursive_err = contract.validate_syntax(recursive_probe, "probe.syntax")
+    assert(recursive_ok, tostring(recursive_err))
+    for _, invalid in ipairs({
+        false, 42, {},
+        { field = "", container_node_types = { "pointer_declarator" } },
+        { field = "declarator", container_node_types = {} },
+        { field = "declarator", container_node_types = { "pointer_declarator", "pointer_declarator" } },
+        { field = "declarator", container_node_types = { "pointer_declarator", false } },
+        { field = "declarator", container_node_types = { [1] = "pointer_declarator", [3] = "array_declarator" } },
+        { field = "declarator", container_node_types = { "pointer_declarator", hidden = "array_declarator" } },
+        { field = "declarator", container_node_types = { "structured_binding_declarator" } },
+        { field = "declarator", container_node_types = { "pointer_declarator" }, unexpected = true },
+    }) do
+        local probe = vim.deepcopy(recursive_probe)
+        probe.exclusions.field_paths[1].recursive = invalid
+        local accepted, err = contract.validate_syntax(probe, "probe.syntax")
+        assert(not accepted and tostring(err):find(".recursive", 1, true),
+            "invalid recursive field continuation accepted")
+    end
+    print("PASS constrained recursive field path exclusion contract")
 
     for _, key in ipairs({ "constraints", "exclusions" }) do
         local probe = {

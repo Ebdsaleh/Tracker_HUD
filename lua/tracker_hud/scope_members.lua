@@ -1393,6 +1393,25 @@ local function excluded_field_path_matches(node, spec, position, adapter)
                 return true
             end
         end
+        -- Once the fixed prefix has been consumed, continue only through
+        -- explicitly declared container types and their declared field.
+        -- Terminal types and container types are disjoint by contract.
+        local recursive = spec.recursive
+        if core.is_table(recursive)
+            and core.is_non_empty_string(recursive.field)
+            and core.is_table(recursive.container_node_types)
+        then
+            for _, container in ipairs(recursive.container_node_types) do
+                if ts_utils.node_type_matches(node, container) then
+                    for _, child in ipairs(ts_utils.get_children_by_field_name(node, recursive.field)) do
+                        if excluded_field_path_matches(child, spec, position, adapter) then
+                            return true
+                        end
+                    end
+                    break
+                end
+            end
+        end
         return false
     end
 

@@ -243,18 +243,10 @@ local function run()
         expected_cpp[i].syntax.exclusions.field_paths = {
             {
                 fields = { "declarator" },
-                node_types = { "reference_declarator" },
-                anonymous_child_type = "&&",
-                unless_available = { language = "cpp", dimension = "standard", since = "cpp11" },
-            },
-            {
-                fields = { "declarator", "declarator" },
-                node_types = { "reference_declarator" },
-                anonymous_child_type = "&&",
-                unless_available = { language = "cpp", dimension = "standard", since = "cpp11" },
-            },
-            {
-                fields = { "declarator", "declarator", "declarator" },
+                recursive = {
+                    field = "declarator",
+                    container_node_types = { "pointer_declarator", "array_declarator" },
+                },
                 node_types = { "reference_declarator" },
                 anonymous_child_type = "&&",
                 unless_available = { language = "cpp", dimension = "standard", since = "cpp11" },
@@ -290,6 +282,8 @@ local function run()
         for _, second in ipairs(second_gate) do
             assert(first ~= second and first.fields ~= second.fields
                 and first.node_types ~= second.node_types
+                and first.recursive ~= second.recursive
+                and first.recursive.container_node_types ~= second.recursive.container_node_types
                 and first.unless_available ~= second.unless_available,
                 "C++ callable and fallback reference availability declarations must remain independent")
         end

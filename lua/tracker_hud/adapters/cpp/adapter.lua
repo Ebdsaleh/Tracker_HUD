@@ -463,19 +463,18 @@ construct_schema.define(
     }
 )
 
--- Both ordinary and defaulted roles share the exact direct and nested
--- reference availability policy, with independently owned declarations.
--- These paths cover the certified zero, one and two pointer-wrapper depths.
+-- Ordinary and defaulted roles independently own the same availability
+-- policy. Follow only declared declarator fields through the field-bearing
+-- pointer/array containers already used for parameter name extraction.
 -- No arbitrary descendant or default-argument search is permitted.
 local function rvalue_field_paths()
-    local paths = {}
-    for _, fields in ipairs({
-        { "declarator" },
-        { "declarator", "declarator" },
-        { "declarator", "declarator", "declarator" },
-    }) do
-        paths[#paths + 1] = {
-            fields = fields,
+    return {
+        {
+            fields = { "declarator" },
+            recursive = {
+                field = "declarator",
+                container_node_types = { "pointer_declarator", "array_declarator" },
+            },
             node_types = { "reference_declarator" },
             anonymous_child_type = "&&",
             unless_available = {
@@ -483,9 +482,8 @@ local function rvalue_field_paths()
                 dimension = "standard",
                 since = "cpp11",
             },
-        }
-    end
-    return paths
+        },
+    }
 end
 
 

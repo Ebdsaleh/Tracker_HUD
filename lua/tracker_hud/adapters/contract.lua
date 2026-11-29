@@ -576,6 +576,39 @@ local function validate_exclusions(exclusions, path)
                         "is required for conditional field path exclusions")
                 end
             end
+            if entry.recursive ~= nil then
+                local recursive = entry.recursive
+                local where = entry_path .. ".recursive"
+                if not core.is_table(recursive) then
+                    return path_error(where, "must be a table")
+                end
+                for key in pairs(recursive) do
+                    if key ~= "field" and key ~= "container_node_types" then
+                        return path_error(where, "unknown recursive field continuation key")
+                    end
+                end
+                if not core.is_non_empty_string(recursive.field) then
+                    return path_error(where .. ".field", "must be a non-empty Tree-sitter field")
+                end
+                local containers = recursive.container_node_types
+                local ok, err = validate_parent_path(containers, where .. ".container_node_types")
+                if not ok then return false, err end
+                local seen = {}
+                for _, container in ipairs(containers) do
+                    if seen[container] then
+                        return path_error(where .. ".container_node_types", "must not contain duplicates")
+                    end
+                    seen[container] = true
+                end
+                if core.is_table(entry.node_types) then
+                    for _, terminal in ipairs(entry.node_types) do
+                        if seen[terminal] then
+                            return path_error(where .. ".container_node_types",
+                                "must be disjoint from terminal node_types")
+                        end
+                    end
+                end
+            end
             for _, key in ipairs({ "fields", "node_types" }) do
                 local values = entry[key]
                 local ok, err = validate_string_list(

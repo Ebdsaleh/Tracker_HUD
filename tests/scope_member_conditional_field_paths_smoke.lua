@@ -23,6 +23,17 @@ end
 local nested = path({ "declarator", "declarator" }, { "pointer_declarator" }, "*", since)
 local wrong_field = path({ "type" }, { "pointer_declarator" }, "*", since)
 local wrong_type = path({ "declarator" }, { "identifier" }, "*", since)
+local function recursive_path(fields, types, token, availability, containers, field)
+    local spec = path(fields, types, token, availability)
+    spec.recursive = { field = field or "declarator", container_node_types = containers }
+    return spec
+end
+local function recursive_names(containers, availability, field, token)
+    return recursive_path({ "declarator" }, { "identifier" }, token, availability, containers, field)
+end
+local pointers = { "pointer_declarator" }
+local arrays = { "array_declarator" }
+local both = { "pointer_declarator", "array_declarator" }
 local cases = {
     { label = "no exclusion", selected = "legacy", expected = all },
     { label = "legacy unconditional", selected = "modern", paths = { pointer() }, expected = { 1, 4 } },
@@ -49,6 +60,33 @@ local cases = {
     { label = "overlapping paths", selected = "legacy", paths = { nested, pointer("*", since) }, expected = { 1, 4 } },
     { label = "conditional and unconditional union", selected = "modern",
         paths = { pointer("*", since), array("[") }, expected = { 1, 2, 3 } },
+    { label = "recursive zero one two levels", selected = "legacy",
+        paths = { recursive_names(pointers, since) }, expected = { 4 } },
+    { label = "recursive boundary available", selected = "middle",
+        paths = { recursive_names(pointers, since) }, expected = all },
+    { label = "recursive alternate containers", selected = "legacy",
+        paths = { recursive_names(both, since) }, expected = {} },
+    { label = "recursive undeclared pointer container", selected = "legacy",
+        paths = { recursive_names(arrays, since) }, expected = { 2, 3 } },
+    { label = "recursive wrong continuation field", selected = "legacy",
+        paths = { recursive_names(pointers, since, "type") }, expected = { 2, 3, 4 } },
+    { label = "recursive wrong terminal token", selected = "legacy",
+        paths = { recursive_names(both, since, nil, "*") }, expected = all },
+    { label = "recursive exact anonymous terminal", selected = "legacy",
+        paths = { recursive_path({ "declarator" }, { "array_declarator" }, "[", since, pointers) },
+        expected = { 1, 2, 3 } },
+    { label = "recursive descendant token rejected", selected = "legacy",
+        paths = { recursive_path({ "declarator" }, { "array_declarator" }, "*", since, pointers) },
+        expected = all },
+    { label = "recursive missing selection", paths = { recursive_names(pointers, since) },
+        expected = { 4 } },
+    { label = "recursive legacy union", selected = "legacy",
+        paths = { recursive_names(pointers, since), array("[") }, expected = {} },
+    { label = "recursive fixed prefix preserved", selected = "legacy",
+        paths = { recursive_path({ "declarator", "declarator" }, { "identifier" }, nil, since, pointers) },
+        expected = { 1 } },
+    { label = "recursive wrong initial field", selected = "legacy",
+        paths = { recursive_path({ "type" }, { "identifier" }, nil, since, both) }, expected = all },
 }
 
 local function field(node, name, kind)
