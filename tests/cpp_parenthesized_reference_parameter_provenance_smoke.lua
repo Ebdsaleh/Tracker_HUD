@@ -1,10 +1,12 @@
 -- Checkpoint 275: require parenthesized reference-to-array parameter identity and availability.
 -- Rvalue references require C++11; lvalue references remain available earlier.
 -- Source provenance only; no reference collapsing, referent or runtime lookup claims.
+-- The unnamed trailing ellipsis disambiguates the top-level prototype grammar;
+-- it is not a named parameter pack and introduces no expected binding.
 local source = {
     "// parenthesized reference parameter provenance",               -- 1
     "int item = 0;",                                -- 2
-    "void prototype(int (&&item)[3]);",                    -- 3
+    "void prototype(int (&&item)[3], ...);",                    -- 3
     "void example(int (&&item)[4]) {",                      -- 4
     "    auto outer = [](int *item[3]) {",               -- 5
     "        void local_proto(const int (&item)[3]);",           -- 6
@@ -27,7 +29,7 @@ local source = {
     "        int item = 4;",                        -- 23
     "    }",                                        -- 24
     "}",                                            -- 25
-    "void lvalue_control(int (&item)[4]);",              -- 26
+    "void lvalue_control(int (&item)[4], ...);",              -- 26
 }
 local records = {
     [2] = { kind = "variable", binding = true },
@@ -137,6 +139,15 @@ end
 
 local function inspect_grammar(root, buffer, label)
     local seen, wrappers, lambdas = {}, {}, {}
+    -- Report both top-level prototype shapes even if they are not parsed
+    -- as parameter declarations. Do not weaken the expected grammar count.
+    for child in root:iter_children() do
+        local row = child:range()
+        if row == 2 or row == 25 then
+            print("OBSERVED top-level prototype " .. label .. " @" .. (row + 1)
+                .. ": " .. child:sexpr())
+        end
+    end
     local function visit(node)
         local row, _, finish = node:range()
         local line = row + 1
@@ -176,8 +187,17 @@ local function inspect_grammar(root, buffer, label)
         for child in node:iter_children() do visit(child) end
     end
     visit(root)
+    local missing = {}
+    for line, record in pairs(records) do
+        if record.kind == "parameter" and not seen[line] then
+            missing[#missing + 1] = line
+        end
+    end
+    table.sort(missing)
     assert(vim.tbl_count(seen) == 7 and vim.tbl_count(lambdas) == 3,
-        label .. ": parameter/lambda grammar count drift")
+        label .. ": parameter/lambda grammar count drift: parameters="
+            .. vim.tbl_count(seen) .. " lambdas=" .. vim.tbl_count(lambdas)
+            .. " missing_parameter_lines=" .. table.concat(missing, ","))
     local types = vim.tbl_keys(wrappers)
     table.sort(types)
     print("OBSERVED lambda parameter wrapper(s) " .. label .. ": " .. table.concat(types, ","))
@@ -209,6 +229,19 @@ local function run()
         local tree = parser:parse()[1]
         assert(tree and not tree:root():has_error(), label .. ": fixture grammar ERROR")
         local root = tree:root()
+        if i == 1 then
+            -- Preserve the original RED spellings as observation-only probes.
+            local probe = vim.api.nvim_create_buf(false, true)
+            vim.api.nvim_buf_set_lines(probe, 0, -1, false, {
+                "void prototype(int (&&item)[3]);",
+                "void lvalue_control(int (&item)[4]);",
+            })
+            vim.bo[probe].filetype = "cpp"
+            local original = vim.treesitter.get_parser(probe, "cpp"):parse()[1]
+            assert(original, "original prototype diagnostic parser unavailable")
+            print("OBSERVED original prototype grammar: " .. original:root():sexpr())
+            vim.api.nvim_buf_delete(probe, { force = true })
+        end
         inspect_grammar(root, buffer, label)
         print("PASS parenthesized reference parameter grammar " .. label)
         local configured, err = registry.configure_adapter_for_buffer("cpp", buffer,
