@@ -493,6 +493,28 @@ local function rvalue_field_paths()
 end
 
 
+local function placeholder_parameter_field_paths(since)
+    return {
+        {
+            fields = { "type" },
+            node_types = { "placeholder_type_specifier" },
+            unless_available = {
+                language = "cpp",
+                dimension = "standard",
+                since = since,
+            },
+        },
+    }
+end
+
+local function ordinary_parameter_field_paths(since)
+    local paths = rvalue_field_paths()
+    paths[#paths + 1] = placeholder_parameter_field_paths(since)[1]
+    return paths
+end
+
+local lambda_parameter_rule
+
 -- C++ structured bindings have independent identifier children. Suppress
 -- the inherited C singular-name rules only along their declarator fields,
 -- so an ordinary initializer containing unrelated syntax is unaffected.
@@ -506,20 +528,24 @@ for _, spec in ipairs(M.scope_members.symbols) do
         table.insert(recursive.container_node_types, "parenthesized_declarator")
         recursive.single_named_child_node_types = { "reference_declarator", "parenthesized_declarator" }
 
-        -- Extend both complementary callable/prototype roles using exact
-        -- contiguous paths. The lambda construct's existing standard gate
-        -- controls whether its subtree is discovered at all.
-        local role = spec.syntax.constraints or spec.syntax.exclusions
-        role.parent_paths = {
-            role.parent_path,
-            { "parameter_list", "lambda_declarator", "lambda_expression" },
-        }
-        role.parent_path = nil
-
-        -- Reference wrappers share their node type with lvalue references.
-        -- Only the exact anonymous rvalue token requires C++11.
+        -- Function and lambda bindings need different placeholder gates.
+        -- Keep their exact contiguous paths disjoint and prevent fallback
+        -- from re-admitting an unavailable callable parameter.
         spec.syntax.exclusions = spec.syntax.exclusions or {}
-        spec.syntax.exclusions.field_paths = rvalue_field_paths()
+        spec.syntax.exclusions.field_paths = ordinary_parameter_field_paths("cpp20")
+        if spec.syntax.constraints then
+            lambda_parameter_rule = vim.deepcopy(spec)
+            lambda_parameter_rule.syntax.constraints.parent_path =
+                { "parameter_list", "lambda_declarator", "lambda_expression" }
+            lambda_parameter_rule.syntax.exclusions.field_paths = ordinary_parameter_field_paths("cpp14")
+        else
+            local role = spec.syntax.exclusions
+            role.parent_paths = {
+                role.parent_path,
+                { "parameter_list", "lambda_declarator", "lambda_expression" },
+            }
+            role.parent_path = nil
+        end
     end
     if node_type == "declaration" or node_type == "init_declarator" then
         spec.syntax.exclusions = spec.syntax.exclusions or {}
@@ -537,6 +563,7 @@ for _, spec in ipairs(M.scope_members.symbols) do
         end
     end
 end
+table.insert(M.scope_members.symbols, assert(lambda_parameter_rule, "missing inherited parameter binding rule"))
 
 -- Distinguish the loop's declarator from an ordinary binding declaration
 -- inside its body. The shared walker gates unavailable C++17 ancestors.
@@ -667,20 +694,6 @@ local function variadic_parameter_name()
     }
 end
 
-local function placeholder_pack_field_paths(since)
-    return {
-        {
-            fields = { "type" },
-            node_types = { "placeholder_type_specifier" },
-            unless_available = {
-                language = "cpp",
-                dimension = "standard",
-                since = since,
-            },
-        },
-    }
-end
-
 table.insert(
     M.scope_members.symbols,
     scope_member_schema.named(
@@ -694,7 +707,7 @@ table.insert(
             constraints = {
                 parent_path = { "parameter_list", "function_declarator", "function_definition" },
             },
-            exclusions = { field_paths = placeholder_pack_field_paths("cpp20") },
+            exclusions = { field_paths = placeholder_parameter_field_paths("cpp20") },
         }
     )
 )
@@ -711,7 +724,7 @@ table.insert(
             constraints = {
                 parent_path = { "parameter_list", "lambda_declarator", "lambda_expression" },
             },
-            exclusions = { field_paths = placeholder_pack_field_paths("cpp14") },
+            exclusions = { field_paths = placeholder_parameter_field_paths("cpp14") },
         }
     )
 )
@@ -725,7 +738,7 @@ table.insert(
             language_term = "variadic parameter",
             fallback_node_type = "identifier",
             exclusions = {
-                field_paths = placeholder_pack_field_paths("cpp20"),
+                field_paths = placeholder_parameter_field_paths("cpp20"),
                 parent_paths = {
                     { "parameter_list", "function_declarator", "function_definition" },
                     { "parameter_list", "lambda_declarator", "lambda_expression" },

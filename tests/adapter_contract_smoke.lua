@@ -84,7 +84,8 @@ local function run()
                     adapter.name .. " must expose declared terminal parameter names")
             end
         end
-        assert(parameter_count == 2, adapter.name .. " must preserve both parameter roles")
+        assert(parameter_count == (adapter.name == "cpp" and 3 or 2),
+            adapter.name .. " parameter role count drift")
     end
 
 
@@ -340,33 +341,73 @@ local function run()
             "C must not inherit C++ defaulted parameter declarations")
     end
     print("PASS C++ defaulted parameter recursive name and callable/fallback role contract")
-    local parameter_gates, path_entries = {}, {}
+    local parameter_gates, path_entries, placeholder_entries = {}, {}, {}
+    local plain_rules = {}
     for _, spec in ipairs(cpp.scope_members.symbols) do
         if spec.syntax.node_type == "parameter_declaration"
             or spec.syntax.node_type == "optional_parameter_declaration" then
             local paths = spec.syntax.exclusions.field_paths
-            assert(vim.deep_equal(paths, expected_rvalue_paths()),
-                "C++ direct/nested rvalue availability policy drift")
+            local expected = expected_rvalue_paths()
+            if spec.syntax.node_type == "parameter_declaration" then
+                plain_rules[#plain_rules + 1] = spec
+                local since = #plain_rules == 3 and "cpp14" or "cpp20"
+                expected[2] = {
+                    fields = { "type" },
+                    node_types = { "placeholder_type_specifier" },
+                    unless_available = { language = "cpp", dimension = "standard", since = since },
+                }
+                local entry = paths[2]
+                for _, other in ipairs(placeholder_entries) do
+                    assert(entry ~= other and entry.fields ~= other.fields
+                        and entry.node_types ~= other.node_types
+                        and entry.unless_available ~= other.unless_available,
+                        "C++ ordinary placeholder declarations must remain independent")
+                end
+                for _, pack in ipairs(pack_rules) do
+                    local other = pack.syntax.exclusions.field_paths[1]
+                    assert(entry ~= other and entry.fields ~= other.fields
+                        and entry.node_types ~= other.node_types
+                        and entry.unless_available ~= other.unless_available,
+                        "C++ ordinary and pack placeholder declarations must remain independent")
+                end
+                placeholder_entries[#placeholder_entries + 1] = entry
+            end
+            assert(vim.deep_equal(paths, expected),
+                "C++ direct/nested rvalue and placeholder availability policy drift")
             for _, other in ipairs(parameter_gates) do
                 assert(paths ~= other, "C++ parameter gate lists must remain independent")
             end
-            for _, entry in ipairs(paths) do
-                for _, other in ipairs(path_entries) do
-                    assert(entry ~= other and entry.fields ~= other.fields
-                        and entry.node_types ~= other.node_types
-                        and entry.recursive ~= other.recursive
-                        and entry.recursive.container_node_types ~= other.recursive.container_node_types
-                        and entry.recursive.single_named_child_node_types ~= other.recursive.single_named_child_node_types
-                        and entry.unless_available ~= other.unless_available,
-                        "C++ direct/nested rvalue availability declarations must remain independent")
-                end
-                path_entries[#path_entries + 1] = entry
+            local entry = paths[1]
+            for _, other in ipairs(path_entries) do
+                assert(entry ~= other and entry.fields ~= other.fields
+                    and entry.node_types ~= other.node_types
+                    and entry.recursive ~= other.recursive
+                    and entry.recursive.container_node_types ~= other.recursive.container_node_types
+                    and entry.recursive.single_named_child_node_types ~= other.recursive.single_named_child_node_types
+                    and entry.unless_available ~= other.unless_available,
+                    "C++ direct/nested rvalue availability declarations must remain independent")
             end
+            path_entries[#path_entries + 1] = entry
             parameter_gates[#parameter_gates + 1] = paths
         end
     end
-    assert(#parameter_gates == 4, "C++ ordinary/defaulted parameter role count drift")
-    assert(#path_entries == 4, "C++ ordinary/defaulted recursive availability path count drift")
+    assert(#parameter_gates == 5 and #path_entries == 5 and #placeholder_entries == 3,
+        "C++ ordinary/defaulted parameter gate count drift")
+    for i, first in ipairs(plain_rules) do
+        for j = i + 1, #plain_rules do
+            local second = plain_rules[j]
+            local n1, n2 = first.syntax.fields.name, second.syntax.fields.name
+            assert(first.syntax ~= second.syntax and first.member ~= second.member
+                and first.syntax.fields ~= second.syntax.fields
+                and first.syntax.children.name ~= second.syntax.children.name
+                and n1 ~= n2 and n1.recursive ~= n2.recursive
+                and n1.recursive.terminal_node_types ~= n2.recursive.terminal_node_types
+                and n1.recursive.container_node_types ~= n2.recursive.container_node_types
+                and n1.recursive.single_named_child_node_types ~= n2.recursive.single_named_child_node_types,
+                "C++ ordinary parameter roles must remain independent")
+        end
+    end
+    print("PASS C++ ordinary placeholder C++14/C++20 availability and independent pack gates")
     print("PASS C++ ordinary/defaulted direct rvalue availability policy and isolation")
     print("PASS C++ ordinary/defaulted nested rvalue availability policy and isolation")
     print("PASS C++ ordinary/defaulted recursive rvalue availability policy and isolation")

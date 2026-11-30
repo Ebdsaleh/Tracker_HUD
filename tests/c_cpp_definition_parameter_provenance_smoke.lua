@@ -159,34 +159,32 @@ local function run_case(registry, collector, adapter, standard, config, totals)
 end
 
 local function policy(adapter, totals)
-    local rules, definition, fallback = {}, nil, nil
-    local callable_paths = {
-        definition_path,
-        { "parameter_list", "lambda_declarator", "lambda_expression" },
-    }
-    local function matches_role(role)
-        if adapter.name == "cpp" then
-            return role.parent_path == nil
-                and vim.deep_equal(role.parent_paths, callable_paths)
-        end
-        return role.parent_paths == nil and vim.deep_equal(role.parent_path, definition_path)
-    end
+    local rules, definition, fallback, lambda = {}, nil, nil, nil
+    local lambda_path = { "parameter_list", "lambda_declarator", "lambda_expression" }
     for _, spec in ipairs(adapter.scope_members.symbols) do
         if spec.syntax.node_type == "parameter_declaration" and spec.member.kind == "parameter" then
             rules[#rules + 1] = spec
             local constraints, exclusions = spec.syntax.constraints or {}, spec.syntax.exclusions or {}
-            if matches_role(constraints) then
+            if vim.deep_equal(constraints.parent_path, definition_path) then
                 assert(not definition, adapter.name .. ": duplicate definition parameter rule")
                 definition = spec
-            elseif matches_role(exclusions) then
+            elseif adapter.name == "cpp" and vim.deep_equal(constraints.parent_path, lambda_path) then
+                assert(not lambda, "duplicate lambda parameter rule")
+                lambda = spec
+            elseif (adapter.name == "cpp" and vim.deep_equal(exclusions.parent_paths, { definition_path, lambda_path }))
+                or (adapter.name == "c" and vim.deep_equal(exclusions.parent_path, definition_path)) then
                 assert(not fallback, adapter.name .. ": duplicate fallback parameter rule")
                 fallback = spec
             end
         end
     end
-    if #rules ~= 2 then totals.policy = totals.policy + 1 end
+    if #rules ~= (adapter.name == "cpp" and 3 or 2) then totals.policy = totals.policy + 1 end
     if not definition or not definition.member.mutability
         or definition.member.mutability.binding ~= "unknown" then
+        totals.policy = totals.policy + 1
+    end
+    if adapter.name == "cpp" and (not lambda or not lambda.member.mutability
+        or lambda.member.mutability.binding ~= "unknown") then
         totals.policy = totals.policy + 1
     end
     if not fallback or fallback.member.mutability ~= nil then
@@ -216,7 +214,7 @@ local function run()
     local cr, cppr = policy(c, totals), policy(cpp, totals)
     -- Require exact inherited rules after only the declared C++ grammar
     -- and callable ancestry extensions. C retains its singular paths.
-    assert(#cr == 2 and #cppr == 2, "both complementary parameter roles must remain")
+    assert(#cr == 2 and #cppr == 3, "C and C++ complementary parameter role counts must remain")
     local expected_c_name = {
         field = "declarator",
         recursive = {
@@ -235,11 +233,13 @@ local function run()
         recursive.single_named_child_node_types = { "reference_declarator", "parenthesized_declarator" }
         local expected_role = expected_cpp[i].syntax.constraints
             or expected_cpp[i].syntax.exclusions
-        expected_role.parent_paths = {
-            expected_role.parent_path,
-            { "parameter_list", "lambda_declarator", "lambda_expression" },
-        }
-        expected_role.parent_path = nil
+        if not expected_cpp[i].syntax.constraints then
+            expected_role.parent_paths = {
+                expected_role.parent_path,
+                { "parameter_list", "lambda_declarator", "lambda_expression" },
+            }
+            expected_role.parent_path = nil
+        end
         expected_cpp[i].syntax.exclusions = expected_cpp[i].syntax.exclusions or {}
         expected_cpp[i].syntax.exclusions.field_paths = {
             {
@@ -253,11 +253,16 @@ local function run()
                 anonymous_child_type = "&&",
                 unless_available = { language = "cpp", dimension = "standard", since = "cpp11" },
             },
+            {
+                fields = { "type" },
+                node_types = { "placeholder_type_specifier" },
+                unless_available = { language = "cpp", dimension = "standard", since = "cpp20" },
+            },
         }
         local cpp_rule = cppr[i]
         local c_role = rule.syntax.constraints or rule.syntax.exclusions
         local cpp_role = cpp_rule.syntax.constraints or cpp_rule.syntax.exclusions
-        assert(c_role ~= cpp_role and c_role.parent_path ~= cpp_role.parent_paths[1],
+        assert(c_role ~= cpp_role and c_role.parent_path ~= (cpp_role.parent_path or cpp_role.parent_paths[1]),
             "inherited callable paths must remain independent")
         assert(rule ~= cpp_rule and rule.syntax ~= cpp_rule.syntax
             and rule.syntax.fields ~= cpp_rule.syntax.fields
@@ -270,25 +275,33 @@ local function run()
             and rule.member ~= cpp_rule.member,
             "inherited parameter rule tables must remain independent")
     end
+    expected_cpp[3] = vim.deepcopy(expected_cpp[1])
+    expected_cpp[3].syntax.constraints.parent_path = { "parameter_list", "lambda_declarator", "lambda_expression" }
+    expected_cpp[3].syntax.exclusions.field_paths[2].unless_available.since = "cpp14"
     assert(vim.deep_equal(expected_cpp, cppr),
         "C++ parameter rules must differ only by declared reference, callable paths and availability")
-    assert(cppr[1].syntax.constraints.parent_paths ~= cppr[2].syntax.exclusions.parent_paths
-        and cppr[1].syntax.constraints.parent_paths[1] ~= cppr[2].syntax.exclusions.parent_paths[1]
-        and cppr[1].syntax.constraints.parent_paths[2] ~= cppr[2].syntax.exclusions.parent_paths[2],
+    local fallback_paths = cppr[2].syntax.exclusions.parent_paths
+    assert(cppr[1].syntax.constraints.parent_path ~= fallback_paths[1]
+        and cppr[3].syntax.constraints.parent_path ~= fallback_paths[2],
         "C++ callable and fallback paths must remain independent")
-    local first_gate = cppr[1].syntax.exclusions.field_paths
-    local second_gate = cppr[2].syntax.exclusions.field_paths
-    assert(first_gate ~= second_gate,
-        "C++ callable and fallback availability lists must remain independent")
-    for _, first in ipairs(first_gate) do
-        for _, second in ipairs(second_gate) do
-            assert(first ~= second and first.fields ~= second.fields
-                and first.node_types ~= second.node_types
-                and first.recursive ~= second.recursive
-                and first.recursive.container_node_types ~= second.recursive.container_node_types
-                and first.recursive.single_named_child_node_types ~= second.recursive.single_named_child_node_types
-                and first.unless_available ~= second.unless_available,
-                "C++ callable and fallback reference availability declarations must remain independent")
+    for i, first in ipairs(cppr) do
+        for j = i + 1, #cppr do
+            local second = cppr[j]
+            local first_gate, second_gate = first.syntax.exclusions.field_paths, second.syntax.exclusions.field_paths
+            assert(first_gate ~= second_gate, "C++ parameter availability lists must remain independent")
+            for k, entry in ipairs(first_gate) do
+                local other = second_gate[k]
+                assert(entry ~= other and entry.fields ~= other.fields
+                    and entry.node_types ~= other.node_types
+                    and entry.unless_available ~= other.unless_available,
+                    "C++ parameter availability descriptors must remain independent")
+                if entry.recursive then
+                    assert(entry.recursive ~= other.recursive
+                        and entry.recursive.container_node_types ~= other.recursive.container_node_types
+                        and entry.recursive.single_named_child_node_types ~= other.recursive.single_named_child_node_types,
+                        "C++ recursive availability descriptors must remain independent")
+                end
+            end
         end
     end
     assert(totals.missing == 0 and totals.false_binding == 0 and totals.links == 0 and totals.policy == 0,
