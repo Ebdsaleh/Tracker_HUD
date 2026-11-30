@@ -1,0 +1,300 @@
+-- Checkpoint 278: named generic lambda parameter pack provenance, C++14.
+-- Accepted C++11 function packs and ordinary lambdas are independent controls.
+-- Parameter-local availability only: retain observable body members under C++11.
+-- Not whole-lambda validity, template instantiation, expansion or runtime lookup.
+local source = {
+    "// generic lambda parameter pack provenance",
+    "int item = 0;",
+    "template<class... Ts> void prototype(Ts... item);",
+    "template<class... Ts> void example(Ts... item) {",
+    "    auto nested = [](auto... item) {",
+    "        { int item = 1; }",
+    "    };",
+    "    { int item = 2; }",
+    "}",
+    "void ordinary(int item, ...) {",
+    "    { int item = 3; }",
+    "}",
+    "void ellipsis_control(int item, ...);",
+    "auto plain = [](int item) {",
+    "    { int item = 4; }",
+    "};",
+}
+local records = {
+    [2] = { kind = "variable", binding = true },
+    [3] = { kind = "parameter", binding = false, pack = true },
+    [4] = { kind = "parameter", binding = true, pack = true, target = 2 },
+    [5] = { kind = "parameter", binding = true, pack = true, generic = true, lambda = true, target = 4 },
+    [6] = { kind = "variable", binding = true, lambda = true, target = 5 },
+    [8] = { kind = "variable", binding = true, target = 4 },
+    [10] = { kind = "parameter", binding = true, target = 2 },
+    [11] = { kind = "variable", binding = true, target = 10 },
+    [13] = { kind = "parameter", binding = false },
+    [14] = { kind = "parameter", binding = true, lambda = true, target = 2 },
+    [15] = { kind = "variable", binding = true, lambda = true, target = 14 },
+}
+local cases = {
+    { standard = "cpp17", available = true, generic_available = true },
+    { standard = "cpp98" },
+    { standard = "cpp03" },
+    { standard = "cpp11", available = true },
+    { standard = "cpp14", available = true, generic_available = true },
+    { standard = "cpp20", available = true, generic_available = true },
+    { standard = "cpp23", available = true, generic_available = true },
+    { standard = "cpp03", config = "cpp23", directive = "// standard=03;" },
+    { standard = "cpp11", config = "cpp98", directive = "// standard=11;", available = true },
+    { standard = "cpp14", config = "cpp11", directive = "// standard=14;", available = true, generic_available = true },
+    { standard = "cpp11", config = "cpp23", directive = "// standard=11;", available = true },
+}
+local function same_node(a, b)
+    return a and b and a:type() == b:type()
+        and vim.deep_equal({ a:range() }, { b:range() })
+end
+
+local function inspect_grammar(root, buffer, label)
+    local seen, type_packs, ellipses = {}, {}, {}
+    print("OBSERVED pack fixture grammar " .. label .. ": " .. root:sexpr())
+    local function visit(node)
+        local row = node:range()
+        local line, kind = row + 1, node:type()
+        if kind == "variadic_type_parameter_declaration" then
+            assert((line == 3 or line == 4) and not type_packs[line],
+                label .. ": unexpected template pack @" .. line)
+            type_packs[line] = true
+        elseif kind == "..." and not node:named() and (line == 10 or line == 13) then
+            assert(node:parent():type() == "parameter_list" and not ellipses[line],
+                label .. ": unnamed ellipsis owner/cardinality drift @" .. line)
+            ellipses[line] = true
+        elseif kind == "parameter_declaration" or kind == "variadic_parameter_declaration" then
+            local record = records[line]
+            assert(record and record.kind == "parameter" and not seen[line]
+                and kind == (record.pack and "variadic_parameter_declaration" or "parameter_declaration"),
+                label .. ": parameter grammar role drift @" .. line)
+            local fields = node:field("declarator")
+            assert(#fields == 1, label .. ": parameter declarator field drift @" .. line)
+            local declarator = fields[1]
+            print("OBSERVED parameter declarator " .. label .. " @" .. line .. ": " .. declarator:sexpr())
+            if record.generic then
+                local types = node:field("type")
+                assert(#types == 1 and types[1]:type() == "placeholder_type_specifier"
+                    and vim.treesitter.get_node_text(types[1], buffer) == "auto",
+                    label .. ": generic pack placeholder type drift")
+                print("OBSERVED generic pack type " .. label .. ": " .. types[1]:sexpr())
+            end
+            if record.pack then
+                assert(declarator:type() == "variadic_declarator" and declarator:named_child_count() == 1,
+                    label .. ": pack wrapper/cardinality drift @" .. line)
+                local children = declarator:field("declarator")
+                local terminal = declarator:named_child(0)
+                assert(#children == 0 or (#children == 1 and same_node(children[1], terminal)),
+                    label .. ": pack field cardinality drift @" .. line)
+                local count = 0
+                for child in declarator:iter_children() do
+                    if child:type() == "..." and not child:named() then count = count + 1 end
+                end
+                assert(count == 1, label .. ": pack ellipsis cardinality drift @" .. line)
+                print("OBSERVED named pack " .. label .. " @" .. line
+                    .. ": field_count=" .. #children .. " child=" .. terminal:type())
+                declarator = terminal
+            end
+            assert(declarator:type() == "identifier"
+                and vim.treesitter.get_node_text(declarator, buffer) == "item",
+                label .. ": terminal name drift @" .. line)
+            local list = node:parent()
+            local wrapper = list and list:parent()
+            local owner = wrapper and wrapper:parent()
+            assert(list and list:type() == "parameter_list" and wrapper and owner
+                and same_node(wrapper:field("parameters")[1], list),
+                label .. ": parameter list ownership drift @" .. line)
+            if line == 5 or line == 14 then
+                assert((wrapper:type() == "lambda_declarator" or wrapper:type() == "abstract_function_declarator")
+                    and owner:type() == "lambda_expression"
+                    and same_node(owner:field("declarator")[1], wrapper), label .. ": lambda ownership drift")
+            else
+                assert(wrapper:type() == "function_declarator"
+                    and owner:type() == ((line == 4 or line == 10) and "function_definition" or "declaration"),
+                    label .. ": function/prototype owner drift @" .. line)
+                if record.pack then
+                    assert(owner:parent():type() == "template_declaration",
+                        label .. ": template owner drift @" .. line)
+                end
+            end
+            seen[line] = true
+        end
+        for child in node:iter_children() do visit(child) end
+    end
+    visit(root)
+    assert(vim.tbl_count(seen) == 6 and vim.tbl_count(type_packs) == 2
+        and vim.tbl_count(ellipses) == 2, label .. ": parameter/type-pack/ellipsis count drift")
+    print("PASS generic lambda parameter pack grammar " .. label)
+end
+
+local function run()
+    vim.opt.runtimepath:prepend(vim.fn.getcwd())
+    local registry = require("tracker_hud.adapters.registry")
+    local collector = require("tracker_hud.scope_members")
+    local c = require("tracker_hud.adapters.c.init")
+    local cpp = require("tracker_hud.adapters.cpp.init")
+    local c_members = vim.deepcopy(c.scope_members)
+    local c_constructs = vim.deepcopy(c.construct_specs)
+    local lambda_spec = cpp.construct_specs.lambda_expression
+    registry.clear()
+    for _, adapter in ipairs({ c, cpp }) do
+        local ok, err = registry.register(adapter)
+        assert(ok, tostring(err))
+    end
+    local totals = { names = 0, absent = 0, missing = 0, false_binding = 0, links = 0, unavailable = 0 }
+    for i, case in ipairs(cases) do
+        local label = case.standard .. " case " .. i
+        local lines = vim.deepcopy(source)
+        lines[1] = case.directive or lines[1]
+        local buffer = vim.api.nvim_create_buf(false, true)
+        vim.api.nvim_buf_set_lines(buffer, 0, -1, false, lines)
+        vim.bo[buffer].filetype = "cpp"
+        local tree = vim.treesitter.get_parser(buffer, "cpp"):parse()[1]
+        assert(tree, label .. ": parser unavailable")
+        local root = tree:root()
+        if root:has_error() then print("OBSERVED invalid fixture " .. root:sexpr()) end
+        assert(not root:has_error(), label .. ": fixture grammar ERROR")
+        inspect_grammar(root, buffer, label)
+        local configured, err = registry.configure_adapter_for_buffer("cpp", buffer,
+            i == 1 and {} or { targets = { standard = case.config or case.standard } })
+        assert(configured, tostring(err))
+        assert(cpp.active_targets.standard == case.standard, label .. ": target drift")
+        local discovery = collector.discover(buffer, root, cpp)
+        local ids = {}
+        local function check(members, opts, mode)
+            local where = label .. " " .. mode
+            local found, used = {}, {}
+            for _, member in ipairs(members) do
+                if member.kind == "symbol" then
+                    assert(member.is_binding ~= true and member.shadows_member_id == nil,
+                        where .. ": generic declaration summary became binding")
+                elseif member.kind == "parameter" or (member.kind == "variable" and member.name == "item") then
+                    local line, record = member.line, records[member.line]
+                    assert(record and record.kind == member.kind and not found[line],
+                        where .. ": unexpected/duplicate parameter or variable @" .. line)
+                    if member.kind == "parameter" then
+                        assert(member.source_node_type == (record.pack and "variadic_parameter_declaration" or "parameter_declaration"),
+                            where .. ": source node type drift @" .. line)
+                    end
+                    if member.name ~= "item" then
+                        assert(record.generic, where .. ": accepted control name drift @" .. line)
+                        totals.names = totals.names + 1
+                    end
+                    assert(type(member.id) == "string" and member.id ~= "" and not used[member.id],
+                        where .. ": missing/collapsed identity @" .. line)
+                    assert(not ids[line] or ids[line] == member.id, where .. ": unstable identity @" .. line)
+                    ids[line], used[member.id], found[line] = member.id, true, member
+                    assert(member.visibility_start_line == nil and member.visibility_end_line == nil,
+                        where .. ": unexpected explicit lifetime @" .. line)
+                    if (member.is_binding == true) ~= record.binding then
+                        assert(record.generic, where .. ": accepted control binding drift @" .. line)
+                        if record.binding then totals.missing = totals.missing + 1
+                        else totals.false_binding = totals.false_binding + 1 end
+                    end
+                    if record.pack and not opts.cursor_line and not opts.start_line then
+                        print("OBSERVED pack member " .. where .. " @" .. line .. ": "
+                            .. tostring(member.name) .. " binding=" .. tostring(member.is_binding)
+                            .. " owner=" .. tostring(member.scope_start_line) .. "-" .. tostring(member.scope_end_line))
+                    end
+                end
+            end
+            for line, record in pairs(records) do
+                local in_projection = (not opts.cursor_line or line <= opts.cursor_line)
+                    and (not opts.start_line or line >= opts.start_line)
+                    and (not opts.end_line or line <= opts.end_line)
+                local eligible = (not (record.pack or record.lambda) or case.available == true)
+                    and (not record.generic or case.generic_available == true)
+                local expected = in_projection and eligible
+                if record.generic and in_projection and not eligible and found[line] then
+                    totals.unavailable = totals.unavailable + 1
+                elseif record.generic and expected and not found[line] then
+                    totals.absent = totals.absent + 1
+                    if not opts.cursor_line and not opts.start_line then
+                        print("OBSERVED absent pack " .. where .. " @" .. line)
+                    end
+                else
+                    assert((found[line] ~= nil) == expected, where .. ": membership drift @" .. line)
+                end
+                if found[line] and expected then
+                    local target_line = record.target
+                    if line == 8 and not case.available then target_line = 2 end
+                    if line == 6 and not case.generic_available then target_line = 4 end
+                    local target = target_line and ids[target_line] or nil
+                    if target_line and not target then
+                        assert(records[target_line].generic, where .. ": missing historical target @" .. line)
+                        totals.links = totals.links + 1
+                    elseif found[line].shadows_member_id ~= target then
+                        assert(line == 5 or line == 6, where .. ": accepted control shadow drift @" .. line)
+                        totals.links = totals.links + 1
+                    end
+                end
+            end
+            return found
+        end
+        local all = check(collector.select(discovery, {}), {}, "all shared")
+        local direct = check(collector.collect(buffer, root, cpp, {}), {}, "all direct")
+        assert(vim.deep_equal(all, direct), label .. ": all-source record drift")
+        assert(all[10].scope_start_line == 10 and all[10].scope_end_line == 12
+            and all[11].scope_depth > all[10].scope_depth, label .. ": ordinary callable owner drift")
+        assert(all[8].scope_depth > all[2].scope_depth, label .. ": template body owner drift")
+        if case.available then
+            if all[4] then
+                assert(all[4].scope_start_line == 4 and all[4].scope_end_line == 9
+                    and all[4].scope_depth > all[2].scope_depth
+                    and all[8].scope_depth > all[4].scope_depth, label .. ": pack callable owner drift")
+            end
+            assert(all[14].scope_start_line == 14 and all[14].scope_end_line == 16
+                and all[15].scope_depth > all[14].scope_depth
+                and all[14].scope_depth > all[2].scope_depth,
+                label .. ": ordinary lambda control owner drift")
+            assert(all[6].scope_depth > all[4].scope_depth,
+                label .. ": generic lambda body owner drift")
+            if all[5] then
+                assert(all[5].scope_start_line == 5 and all[5].scope_end_line == 7
+                    and all[6].scope_depth > all[5].scope_depth
+                    and all[5].scope_depth > all[4].scope_depth,
+                    label .. ": generic lambda parameter owner drift")
+            end
+        end
+        local projections = {
+            { start_line = 6, end_line = 6, cursor_line = 6 },
+            { start_line = 8, end_line = 8, cursor_line = 8 },
+            { start_line = 11, end_line = 11, cursor_line = 11 },
+            { start_line = 15, end_line = 15, cursor_line = 15 },
+        }
+        for cursor = 1, #lines do projections[#projections + 1] = { cursor_line = cursor } end
+        for _, opts in ipairs(projections) do
+            local shared = check(collector.select(discovery, opts), opts, "shared projection")
+            local projected = check(collector.collect(buffer, root, cpp, opts), opts, "direct projection")
+            assert(vim.deep_equal(shared, projected), label .. ": direct/shared record drift")
+            for line, member in pairs(shared) do
+                assert(vim.deep_equal(member, all[line]), label .. ": projection changed source record")
+            end
+        end
+        vim.api.nvim_buf_delete(buffer, { force = true })
+    end
+    assert(vim.deep_equal(c.scope_members, c_members) and vim.deep_equal(c.construct_specs, c_constructs)
+        and cpp.construct_specs.lambda_expression == lambda_spec, "adapter isolation drift")
+    assert(totals.names == 0 and totals.absent == 0 and totals.missing == 0
+        and totals.false_binding == 0 and totals.links == 0 and totals.unavailable == 0,
+        "generic lambda parameter pack provenance mismatch: noncanonical_names=" .. totals.names
+        .. " absent_members=" .. totals.absent .. " missing_binding=" .. totals.missing
+        .. " false_binding=" .. totals.false_binding .. " wrong_links=" .. totals.links
+        .. " unavailable_members=" .. totals.unavailable)
+    print("PASS generic lambda parameter packs obey C++14 availability and lexical shadow provenance")
+    print("PASS C++11 function pack and ordinary lambda controls, unnamed ellipsis, template type packs and C isolation")
+    print("PASS Tracker_HUD C++ generic lambda parameter pack provenance smoke")
+end
+
+local ok, err = pcall(run)
+if not ok then
+    local diagnostic = "FAIL C++ generic lambda parameter pack provenance smoke: " .. tostring(err)
+    io.stderr:write(diagnostic .. "\n")
+    io.stderr:flush()
+    vim.api.nvim_err_writeln(diagnostic)
+    vim.cmd("cquit 1")
+else
+    vim.cmd("qa!")
+end
