@@ -652,9 +652,9 @@ table.insert(
 
 -- Named packs share the observed singular variadic declarator.
 -- The construct's C++11 gate controls baseline emission. Callable roles
--- are exact and disjoint; only the lambda role has the additional
--- placeholder-type C++14 exclusion. Keep body observation independent
--- of the parameter gate, and never let fallback re-admit a gated pack.
+-- are exact and disjoint. Placeholder packs require C++14 in lambdas
+-- and C++20 in functions; the non-callable fallback also gates placeholders
+-- at C++20. Keep body observation independent of parameter availability.
 local function variadic_parameter_name()
     return {
         field = "declarator",
@@ -663,6 +663,20 @@ local function variadic_parameter_name()
             terminal_node_types = { "identifier" },
             container_node_types = { "variadic_declarator" },
             single_named_child_node_types = { "variadic_declarator" },
+        },
+    }
+end
+
+local function placeholder_pack_field_paths(since)
+    return {
+        {
+            fields = { "type" },
+            node_types = { "placeholder_type_specifier" },
+            unless_available = {
+                language = "cpp",
+                dimension = "standard",
+                since = since,
+            },
         },
     }
 end
@@ -680,6 +694,7 @@ table.insert(
             constraints = {
                 parent_path = { "parameter_list", "function_declarator", "function_definition" },
             },
+            exclusions = { field_paths = placeholder_pack_field_paths("cpp20") },
         }
     )
 )
@@ -696,19 +711,7 @@ table.insert(
             constraints = {
                 parent_path = { "parameter_list", "lambda_declarator", "lambda_expression" },
             },
-            exclusions = {
-                field_paths = {
-                    {
-                        fields = { "type" },
-                        node_types = { "placeholder_type_specifier" },
-                        unless_available = {
-                            language = "cpp",
-                            dimension = "standard",
-                            since = "cpp14",
-                        },
-                    },
-                },
-            },
+            exclusions = { field_paths = placeholder_pack_field_paths("cpp14") },
         }
     )
 )
@@ -722,6 +725,7 @@ table.insert(
             language_term = "variadic parameter",
             fallback_node_type = "identifier",
             exclusions = {
+                field_paths = placeholder_pack_field_paths("cpp20"),
                 parent_paths = {
                     { "parameter_list", "function_declarator", "function_definition" },
                     { "parameter_list", "lambda_declarator", "lambda_expression" },

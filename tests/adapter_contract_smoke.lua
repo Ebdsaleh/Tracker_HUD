@@ -89,7 +89,8 @@ local function run()
 
 
     -- Packs share one name shape but have disjoint function, lambda and
-    -- non-binding roles. Only the lambda role has a C++14 type-field gate.
+    -- non-binding roles. Placeholder gates are C++14 for lambda packs
+    -- and C++20 for function and fallback packs.
     local function pack_name()
         return {
             field = "declarator",
@@ -108,6 +109,15 @@ local function run()
             binding_mutability = "unknown",
             constraints = {
                 parent_path = { "parameter_list", "function_declarator", "function_definition" },
+            },
+            exclusions = {
+                field_paths = {
+                    {
+                        fields = { "type" },
+                        node_types = { "placeholder_type_specifier" },
+                        unless_available = { language = "cpp", dimension = "standard", since = "cpp20" },
+                    },
+                },
             },
         }),
         scope_member_schema.named("variadic_parameter_declaration", pack_name(), "parameter", {
@@ -131,6 +141,13 @@ local function run()
             language_term = "variadic parameter",
             fallback_node_type = "identifier",
             exclusions = {
+                field_paths = {
+                    {
+                        fields = { "type" },
+                        node_types = { "placeholder_type_specifier" },
+                        unless_available = { language = "cpp", dimension = "standard", since = "cpp20" },
+                    },
+                },
                 parent_paths = {
                     { "parameter_list", "function_declarator", "function_definition" },
                     { "parameter_list", "lambda_declarator", "lambda_expression" },
@@ -149,6 +166,13 @@ local function run()
         for j = i + 1, #pack_rules do
             local second = pack_rules[j]
             local name_first, name_second = first.syntax.fields.name, second.syntax.fields.name
+            local paths_first = first.syntax.exclusions.field_paths
+            local paths_second = second.syntax.exclusions.field_paths
+            assert(paths_first ~= paths_second and paths_first[1] ~= paths_second[1]
+                and paths_first[1].fields ~= paths_second[1].fields
+                and paths_first[1].node_types ~= paths_second[1].node_types
+                and paths_first[1].unless_available ~= paths_second[1].unless_available,
+                "C++ pack availability descriptors must remain independent")
             assert(first.syntax ~= second.syntax
                 and first.member ~= second.member
                 and first.syntax.fields ~= second.syntax.fields
@@ -178,6 +202,7 @@ local function run()
     end
     print("PASS C++ named function pack role, recursive name and availability contract")
     print("PASS C++ generic lambda pack role, parameter-local C++14 gate and fallback isolation")
+    print("PASS C++ abbreviated function pack C++20 gate, prototype fallback and availability independence")
 
     -- Explicit grammar-name fallbacks must be configured in each adapter.
     -- They are used only if the primary named-field lookup cannot resolve
