@@ -650,10 +650,11 @@ table.insert(
     )
 )
 
--- Named function packs use the observed singular variadic declarator.
--- The construct's C++11 gate controls emission. Only the exact ordinary
--- function-definition role opts into binding provenance here; generic
--- lambda packs require their own availability and ownership certification.
+-- Named packs share the observed singular variadic declarator.
+-- The construct's C++11 gate controls baseline emission. Callable roles
+-- are exact and disjoint; only the lambda role has the additional
+-- placeholder-type C++14 exclusion. Keep body observation independent
+-- of the parameter gate, and never let fallback re-admit a gated pack.
 local function variadic_parameter_name()
     return {
         field = "declarator",
@@ -691,8 +692,40 @@ table.insert(
         {
             language_term = "variadic parameter",
             fallback_node_type = "identifier",
+            binding_mutability = "unknown",
+            constraints = {
+                parent_path = { "parameter_list", "lambda_declarator", "lambda_expression" },
+            },
             exclusions = {
-                parent_path = { "parameter_list", "function_declarator", "function_definition" },
+                field_paths = {
+                    {
+                        fields = { "type" },
+                        node_types = { "placeholder_type_specifier" },
+                        unless_available = {
+                            language = "cpp",
+                            dimension = "standard",
+                            since = "cpp14",
+                        },
+                    },
+                },
+            },
+        }
+    )
+)
+table.insert(
+    M.scope_members.symbols,
+    scope_member_schema.named(
+        "variadic_parameter_declaration",
+        variadic_parameter_name(),
+        "parameter",
+        {
+            language_term = "variadic parameter",
+            fallback_node_type = "identifier",
+            exclusions = {
+                parent_paths = {
+                    { "parameter_list", "function_declarator", "function_definition" },
+                    { "parameter_list", "lambda_declarator", "lambda_expression" },
+                },
             },
         }
     )

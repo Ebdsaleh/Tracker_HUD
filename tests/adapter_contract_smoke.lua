@@ -88,9 +88,8 @@ local function run()
     end
 
 
-    -- Function packs use complementary roles and independently owned
-    -- single-child name descriptors. Template type packs and unnamed
-    -- ellipses do not acquire these member rules.
+    -- Packs share one name shape but have disjoint function, lambda and
+    -- non-binding roles. Only the lambda role has a C++14 type-field gate.
     local function pack_name()
         return {
             field = "declarator",
@@ -114,8 +113,28 @@ local function run()
         scope_member_schema.named("variadic_parameter_declaration", pack_name(), "parameter", {
             language_term = "variadic parameter",
             fallback_node_type = "identifier",
+            binding_mutability = "unknown",
+            constraints = {
+                parent_path = { "parameter_list", "lambda_declarator", "lambda_expression" },
+            },
             exclusions = {
-                parent_path = { "parameter_list", "function_declarator", "function_definition" },
+                field_paths = {
+                    {
+                        fields = { "type" },
+                        node_types = { "placeholder_type_specifier" },
+                        unless_available = { language = "cpp", dimension = "standard", since = "cpp14" },
+                    },
+                },
+            },
+        }),
+        scope_member_schema.named("variadic_parameter_declaration", pack_name(), "parameter", {
+            language_term = "variadic parameter",
+            fallback_node_type = "identifier",
+            exclusions = {
+                parent_paths = {
+                    { "parameter_list", "function_declarator", "function_definition" },
+                    { "parameter_list", "lambda_declarator", "lambda_expression" },
+                },
             },
         }),
     }
@@ -126,25 +145,39 @@ local function run()
         end
     end
     assert(vim.deep_equal(pack_rules, expected_packs), "C++ pack role contract drift")
-    local pack_first, pack_second = pack_rules[1], pack_rules[2]
-    local name_first, name_second = pack_first.syntax.fields.name, pack_second.syntax.fields.name
-    assert(pack_first.syntax ~= pack_second.syntax
-        and pack_first.member ~= pack_second.member
-        and name_first ~= name_second
-        and name_first.recursive ~= name_second.recursive
-        and name_first.recursive.terminal_node_types ~= name_second.recursive.terminal_node_types
-        and name_first.recursive.container_node_types ~= name_second.recursive.container_node_types
-        and name_first.recursive.single_named_child_node_types ~= name_second.recursive.single_named_child_node_types
-        and pack_first.syntax.constraints.parent_path ~= pack_second.syntax.exclusions.parent_path,
-        "C++ pack role descriptors must remain independent")
+    for i, first in ipairs(pack_rules) do
+        for j = i + 1, #pack_rules do
+            local second = pack_rules[j]
+            local name_first, name_second = first.syntax.fields.name, second.syntax.fields.name
+            assert(first.syntax ~= second.syntax
+                and first.member ~= second.member
+                and first.syntax.fields ~= second.syntax.fields
+                and first.syntax.children.name ~= second.syntax.children.name
+                and name_first ~= name_second
+                and name_first.recursive ~= name_second.recursive
+                and name_first.recursive.terminal_node_types ~= name_second.recursive.terminal_node_types
+                and name_first.recursive.container_node_types ~= name_second.recursive.container_node_types
+                and name_first.recursive.single_named_child_node_types ~= name_second.recursive.single_named_child_node_types,
+                "C++ pack role descriptors must remain independent")
+        end
+    end
+    local function_path = pack_rules[1].syntax.constraints.parent_path
+    local lambda_path = pack_rules[2].syntax.constraints.parent_path
+    local fallback_paths = pack_rules[3].syntax.exclusions.parent_paths
+    assert(function_path ~= fallback_paths[1] and lambda_path ~= fallback_paths[2]
+        and function_path ~= lambda_path, "C++ pack parent paths must remain independent")
     assert(vim.deep_equal(cpp.construct_specs.variadic_parameter_declaration.availability,
         { language = "cpp", dimension = "standard", since = "cpp11" }),
         "C++ variadic construct availability drift")
+    assert(vim.deep_equal(cpp.construct_specs.lambda_expression.availability,
+        { language = "cpp", dimension = "standard", since = "cpp11" }),
+        "C++ ordinary lambda availability drift")
     assert(c.construct_specs.variadic_parameter_declaration == nil, "C pack construct isolation drift")
     for _, spec in ipairs(c.scope_members.symbols) do
         assert(spec.syntax.node_type ~= "variadic_parameter_declaration", "C pack member isolation drift")
     end
     print("PASS C++ named function pack role, recursive name and availability contract")
+    print("PASS C++ generic lambda pack role, parameter-local C++14 gate and fallback isolation")
 
     -- Explicit grammar-name fallbacks must be configured in each adapter.
     -- They are used only if the primary named-field lookup cannot resolve
