@@ -563,7 +563,8 @@ for _, spec in ipairs(M.scope_members.symbols) do
         end
     end
 end
-table.insert(M.scope_members.symbols, assert(lambda_parameter_rule, "missing inherited parameter binding rule"))
+assert(lambda_parameter_rule, "missing inherited parameter binding rule")
+table.insert(M.scope_members.symbols, lambda_parameter_rule)
 
 -- Distinguish the loop's declarator from an ordinary binding declaration
 -- inside its body. The shared walker gates unavailable C++17 ancestors.
