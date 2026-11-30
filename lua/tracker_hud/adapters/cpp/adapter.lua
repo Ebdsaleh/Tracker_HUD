@@ -422,6 +422,11 @@ construct_schema.define(
         fields = {
             declarator = "declarator",
         },
+        availability = {
+            language = "cpp",
+            dimension = "standard",
+            since = "cpp11",
+        },
     }
 )
 construct_schema.define(
@@ -645,18 +650,50 @@ table.insert(
     )
 )
 
--- Variadic parameter syntax remains a separate observation rule.
+-- Named function packs use the observed singular variadic declarator.
+-- The construct's C++11 gate controls emission. Only the exact ordinary
+-- function-definition role opts into binding provenance here; generic
+-- lambda packs require their own availability and ownership certification.
+local function variadic_parameter_name()
+    return {
+        field = "declarator",
+        recursive = {
+            field = "declarator",
+            terminal_node_types = { "identifier" },
+            container_node_types = { "variadic_declarator" },
+            single_named_child_node_types = { "variadic_declarator" },
+        },
+    }
+end
+
 table.insert(
     M.scope_members.symbols,
     scope_member_schema.named(
         "variadic_parameter_declaration",
-        "declarator",
+        variadic_parameter_name(),
         "parameter",
         {
-            language_term =
-                "variadic parameter",
-            fallback_node_type =
-                "identifier",
+            language_term = "variadic parameter",
+            fallback_node_type = "identifier",
+            binding_mutability = "unknown",
+            constraints = {
+                parent_path = { "parameter_list", "function_declarator", "function_definition" },
+            },
+        }
+    )
+)
+table.insert(
+    M.scope_members.symbols,
+    scope_member_schema.named(
+        "variadic_parameter_declaration",
+        variadic_parameter_name(),
+        "parameter",
+        {
+            language_term = "variadic parameter",
+            fallback_node_type = "identifier",
+            exclusions = {
+                parent_path = { "parameter_list", "function_declarator", "function_definition" },
+            },
         }
     )
 )

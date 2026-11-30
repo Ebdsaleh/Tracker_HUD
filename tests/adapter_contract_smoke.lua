@@ -88,22 +88,63 @@ local function run()
     end
 
 
-    -- The exact defaulted role contract below covers optional parameters.
-    for _, node_type in ipairs({
-        "variadic_parameter_declaration",
-    }) do
-        local found = false
-        for _, spec in ipairs(cpp.scope_members.symbols or {}) do
-            if spec.syntax.node_type == node_type
-                and spec.syntax.fields.name == "declarator"
-                and spec.member.kind == "parameter"
-            then
-                found = true
-                break
-            end
-        end
-        assert(found, "C++ missing parameter source binding: " .. node_type)
+    -- Function packs use complementary roles and independently owned
+    -- single-child name descriptors. Template type packs and unnamed
+    -- ellipses do not acquire these member rules.
+    local function pack_name()
+        return {
+            field = "declarator",
+            recursive = {
+                field = "declarator",
+                terminal_node_types = { "identifier" },
+                container_node_types = { "variadic_declarator" },
+                single_named_child_node_types = { "variadic_declarator" },
+            },
+        }
     end
+    local expected_packs = {
+        scope_member_schema.named("variadic_parameter_declaration", pack_name(), "parameter", {
+            language_term = "variadic parameter",
+            fallback_node_type = "identifier",
+            binding_mutability = "unknown",
+            constraints = {
+                parent_path = { "parameter_list", "function_declarator", "function_definition" },
+            },
+        }),
+        scope_member_schema.named("variadic_parameter_declaration", pack_name(), "parameter", {
+            language_term = "variadic parameter",
+            fallback_node_type = "identifier",
+            exclusions = {
+                parent_path = { "parameter_list", "function_declarator", "function_definition" },
+            },
+        }),
+    }
+    local pack_rules = {}
+    for _, spec in ipairs(cpp.scope_members.symbols) do
+        if spec.syntax.node_type == "variadic_parameter_declaration" then
+            pack_rules[#pack_rules + 1] = spec
+        end
+    end
+    assert(vim.deep_equal(pack_rules, expected_packs), "C++ pack role contract drift")
+    local pack_first, pack_second = pack_rules[1], pack_rules[2]
+    local name_first, name_second = pack_first.syntax.fields.name, pack_second.syntax.fields.name
+    assert(pack_first.syntax ~= pack_second.syntax
+        and pack_first.member ~= pack_second.member
+        and name_first ~= name_second
+        and name_first.recursive ~= name_second.recursive
+        and name_first.recursive.terminal_node_types ~= name_second.recursive.terminal_node_types
+        and name_first.recursive.container_node_types ~= name_second.recursive.container_node_types
+        and name_first.recursive.single_named_child_node_types ~= name_second.recursive.single_named_child_node_types
+        and pack_first.syntax.constraints.parent_path ~= pack_second.syntax.exclusions.parent_path,
+        "C++ pack role descriptors must remain independent")
+    assert(vim.deep_equal(cpp.construct_specs.variadic_parameter_declaration.availability,
+        { language = "cpp", dimension = "standard", since = "cpp11" }),
+        "C++ variadic construct availability drift")
+    assert(c.construct_specs.variadic_parameter_declaration == nil, "C pack construct isolation drift")
+    for _, spec in ipairs(c.scope_members.symbols) do
+        assert(spec.syntax.node_type ~= "variadic_parameter_declaration", "C pack member isolation drift")
+    end
+    print("PASS C++ named function pack role, recursive name and availability contract")
 
     -- Explicit grammar-name fallbacks must be configured in each adapter.
     -- They are used only if the primary named-field lookup cannot resolve
