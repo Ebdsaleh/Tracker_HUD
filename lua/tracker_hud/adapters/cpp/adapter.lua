@@ -494,7 +494,7 @@ end
 
 
 local function placeholder_parameter_field_paths(since)
-    return {
+    local paths = {
         {
             fields = { "type" },
             node_types = { "placeholder_type_specifier" },
@@ -505,11 +505,28 @@ local function placeholder_parameter_field_paths(since)
             },
         },
     }
+    -- A concept-constrained placeholder requires C++20 even in a
+    -- generic lambda. Only the observed named constraint field and
+    -- terminal type are matched; ordinary auto remains C++14.
+    if since == "cpp14" then
+        paths[#paths + 1] = {
+            fields = { "type", "constraint" },
+            node_types = { "type_identifier" },
+            unless_available = {
+                language = "cpp",
+                dimension = "standard",
+                since = "cpp20",
+            },
+        }
+    end
+    return paths
 end
 
 local function nonvariadic_parameter_field_paths(since)
     local paths = rvalue_field_paths()
-    paths[#paths + 1] = placeholder_parameter_field_paths(since)[1]
+    for _, path in ipairs(placeholder_parameter_field_paths(since)) do
+        paths[#paths + 1] = path
+    end
     return paths
 end
 

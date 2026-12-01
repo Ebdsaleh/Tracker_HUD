@@ -103,6 +103,13 @@ local function run()
             },
         }
     end
+    local function expected_constraint_path()
+        return {
+            fields = { "type", "constraint" },
+            node_types = { "type_identifier" },
+            unless_available = { language = "cpp", dimension = "standard", since = "cpp20" },
+        }
+    end
     local expected_packs = {
         scope_member_schema.named("variadic_parameter_declaration", pack_name(), "parameter", {
             language_term = "variadic parameter",
@@ -135,6 +142,7 @@ local function run()
                         node_types = { "placeholder_type_specifier" },
                         unless_available = { language = "cpp", dimension = "standard", since = "cpp14" },
                     },
+                    expected_constraint_path(),
                 },
             },
         }),
@@ -276,6 +284,9 @@ local function run()
             node_types = { "placeholder_type_specifier" },
             unless_available = { language = "cpp", dimension = "standard", since = since },
         }
+        if since == "cpp14" then
+            paths[3] = expected_constraint_path()
+        end
         return paths
     end
     local expected_defaulted = {
@@ -328,6 +339,7 @@ local function run()
     end
     print("PASS C++ defaulted parameter recursive name and callable/fallback role contract")
     local parameter_gates, path_entries, placeholder_entries = {}, {}, {}
+    local constraint_entries = { pack_rules[2].syntax.exclusions.field_paths[2] }
     local nonvariadic_rules = {}
     local plain_count = 0
     for _, spec in ipairs(cpp.scope_members.symbols) do
@@ -345,6 +357,9 @@ local function run()
             assert(vim.deep_equal(paths, expected_nonvariadic_paths(since)),
                 "C++ direct/nested rvalue and placeholder availability policy drift")
             nonvariadic_rules[#nonvariadic_rules + 1] = spec
+            if since == "cpp14" then
+                constraint_entries[#constraint_entries + 1] = paths[3]
+            end
             local placeholder = paths[2]
             for _, other in ipairs(placeholder_entries) do
                 assert(placeholder ~= other and placeholder.fields ~= other.fields
@@ -380,6 +395,32 @@ local function run()
     assert(plain_count == 3 and #defaulted_rules == 3
         and #parameter_gates == 6 and #path_entries == 6 and #placeholder_entries == 6,
         "C++ ordinary/defaulted parameter gate count drift")
+    assert(#constraint_entries == 3, "C++ constrained lambda gate count drift")
+    for i, entry in ipairs(constraint_entries) do
+        assert(vim.deep_equal(entry, expected_constraint_path()),
+            "C++ constrained lambda availability policy drift")
+        for j = i + 1, #constraint_entries do
+            local other = constraint_entries[j]
+            assert(entry ~= other and entry.fields ~= other.fields
+                and entry.node_types ~= other.node_types
+                and entry.unless_available ~= other.unless_available,
+                "C++ constrained lambda availability declarations must remain independent")
+        end
+        for _, gate in ipairs(placeholder_entries) do
+            assert(entry ~= gate and entry.fields ~= gate.fields
+                and entry.node_types ~= gate.node_types
+                and entry.unless_available ~= gate.unless_available,
+                "C++ constraint and placeholder availability declarations must remain independent")
+        end
+        for _, pack in ipairs(pack_rules) do
+            local gate = pack.syntax.exclusions.field_paths[1]
+            assert(entry ~= gate and entry.fields ~= gate.fields
+                and entry.node_types ~= gate.node_types
+                and entry.unless_available ~= gate.unless_available,
+                "C++ constraint and pack availability declarations must remain independent")
+        end
+    end
+    print("PASS C++ constrained lambda C++20 availability and independent parameter gates")
     for i, first in ipairs(nonvariadic_rules) do
         for j = i + 1, #nonvariadic_rules do
             local second = nonvariadic_rules[j]

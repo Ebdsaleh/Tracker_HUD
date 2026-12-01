@@ -278,6 +278,11 @@ local function run()
     expected_cpp[3] = vim.deepcopy(expected_cpp[1])
     expected_cpp[3].syntax.constraints.parent_path = { "parameter_list", "lambda_declarator", "lambda_expression" }
     expected_cpp[3].syntax.exclusions.field_paths[2].unless_available.since = "cpp14"
+    expected_cpp[3].syntax.exclusions.field_paths[3] = {
+        fields = { "type", "constraint" },
+        node_types = { "type_identifier" },
+        unless_available = { language = "cpp", dimension = "standard", since = "cpp20" },
+    }
     assert(vim.deep_equal(expected_cpp, cppr),
         "C++ parameter rules must differ only by declared reference, callable paths and availability")
     local fallback_paths = cppr[2].syntax.exclusions.parent_paths
