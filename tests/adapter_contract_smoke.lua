@@ -342,15 +342,18 @@ local function run()
     local constraint_entries = { pack_rules[2].syntax.exclusions.field_paths[2] }
     local nonvariadic_rules = {}
     local plain_count = 0
+    local plain_rules = {}
     for _, spec in ipairs(cpp.scope_members.symbols) do
         if spec.syntax.node_type == "parameter_declaration"
             or spec.syntax.node_type == "optional_parameter_declaration" then
             local paths = spec.syntax.exclusions.field_paths
             local constraints = spec.syntax.constraints or {}
-            local since = vim.deep_equal(constraints.parent_path,
+            local path = constraints.parent_path or (constraints.parent_paths and constraints.parent_paths[1])
+            local since = vim.deep_equal(path,
                 { "parameter_list", "lambda_declarator", "lambda_expression" }) and "cpp14" or "cpp20"
             if spec.syntax.node_type == "parameter_declaration" then
                 plain_count = plain_count + 1
+                plain_rules[#plain_rules + 1] = spec
                 assert(since == (plain_count == 3 and "cpp14" or "cpp20"),
                     "C++ ordinary placeholder role availability drift")
             end
@@ -395,6 +398,41 @@ local function run()
     assert(plain_count == 3 and #defaulted_rules == 3
         and #parameter_gates == 6 and #path_entries == 6 and #placeholder_entries == 6,
         "C++ ordinary/defaulted parameter gate count drift")
+    local function wrapped_paths(declarator, owner)
+        return {
+            { "parameter_list", declarator, owner },
+            { "explicit_object_parameter_declaration", "parameter_list", declarator, owner },
+        }
+    end
+    local function_paths = plain_rules[1].syntax.constraints.parent_paths
+    local lambda_paths = plain_rules[3].syntax.constraints.parent_paths
+    local fallback = plain_rules[2].syntax.exclusions.parent_paths
+    local expected_function = wrapped_paths("function_declarator", "function_definition")
+    local expected_lambda = wrapped_paths("lambda_declarator", "lambda_expression")
+    assert(vim.deep_equal(function_paths, expected_function)
+        and vim.deep_equal(lambda_paths, expected_lambda)
+        and vim.deep_equal(fallback, {
+            expected_function[1], expected_function[2], expected_lambda[1], expected_lambda[2],
+        }), "C++ explicit-object callable/fallback ancestry drift")
+    assert(plain_rules[1].syntax.constraints.parent_path == nil
+        and plain_rules[3].syntax.constraints.parent_path == nil
+        and plain_rules[2].syntax.exclusions.parent_path == nil,
+        "C++ explicit-object singular/alternative path conflict")
+    assert(function_paths ~= lambda_paths and function_paths ~= fallback and lambda_paths ~= fallback,
+        "C++ ordinary callable path lists must remain independent")
+    local path_refs = {}
+    for _, paths in ipairs({ function_paths, lambda_paths, fallback }) do
+        for _, path in ipairs(paths) do
+            assert(not path_refs[path], "C++ explicit-object parent path identity alias")
+            path_refs[path] = true
+        end
+    end
+    assert(vim.deep_equal(cpp.construct_specs.explicit_object_parameter_declaration.availability,
+        { language = "cpp", dimension = "standard", since = "cpp23" })
+        and cpp.construct_specs.explicit_object_parameter_declaration.scope == nil
+        and c.construct_specs.explicit_object_parameter_declaration == nil,
+        "C++ explicit-object construct gate or C isolation drift")
+    print("PASS C++ explicit-object callable ancestry and complementary fallback contract")
     assert(#constraint_entries == 3, "C++ constrained lambda gate count drift")
     for i, entry in ipairs(constraint_entries) do
         assert(vim.deep_equal(entry, expected_constraint_path()),

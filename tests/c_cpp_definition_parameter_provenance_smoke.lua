@@ -233,13 +233,15 @@ local function run()
         recursive.single_named_child_node_types = { "reference_declarator", "parenthesized_declarator" }
         local expected_role = expected_cpp[i].syntax.constraints
             or expected_cpp[i].syntax.exclusions
+        expected_role.parent_paths = {
+            { "parameter_list", "function_declarator", "function_definition" },
+            { "explicit_object_parameter_declaration", "parameter_list", "function_declarator", "function_definition" },
+        }
         if not expected_cpp[i].syntax.constraints then
-            expected_role.parent_paths = {
-                expected_role.parent_path,
-                { "parameter_list", "lambda_declarator", "lambda_expression" },
-            }
-            expected_role.parent_path = nil
+            expected_role.parent_paths[3] = { "parameter_list", "lambda_declarator", "lambda_expression" }
+            expected_role.parent_paths[4] = { "explicit_object_parameter_declaration", "parameter_list", "lambda_declarator", "lambda_expression" }
         end
+        expected_role.parent_path = nil
         expected_cpp[i].syntax.exclusions = expected_cpp[i].syntax.exclusions or {}
         expected_cpp[i].syntax.exclusions.field_paths = {
             {
@@ -276,7 +278,10 @@ local function run()
             "inherited parameter rule tables must remain independent")
     end
     expected_cpp[3] = vim.deepcopy(expected_cpp[1])
-    expected_cpp[3].syntax.constraints.parent_path = { "parameter_list", "lambda_declarator", "lambda_expression" }
+    expected_cpp[3].syntax.constraints.parent_paths = {
+        { "parameter_list", "lambda_declarator", "lambda_expression" },
+        { "explicit_object_parameter_declaration", "parameter_list", "lambda_declarator", "lambda_expression" },
+    }
     expected_cpp[3].syntax.exclusions.field_paths[2].unless_available.since = "cpp14"
     expected_cpp[3].syntax.exclusions.field_paths[3] = {
         fields = { "type", "constraint" },
@@ -286,9 +291,11 @@ local function run()
     assert(vim.deep_equal(expected_cpp, cppr),
         "C++ parameter rules must differ only by declared reference, callable paths and availability")
     local fallback_paths = cppr[2].syntax.exclusions.parent_paths
-    assert(cppr[1].syntax.constraints.parent_path ~= fallback_paths[1]
-        and cppr[3].syntax.constraints.parent_path ~= fallback_paths[2],
-        "C++ callable and fallback paths must remain independent")
+    for i = 1, 2 do
+        assert(cppr[1].syntax.constraints.parent_paths[i] ~= fallback_paths[i]
+            and cppr[3].syntax.constraints.parent_paths[i] ~= fallback_paths[i + 2],
+            "C++ callable and fallback paths must remain independent")
+    end
     for i, first in ipairs(cppr) do
         for j = i + 1, #cppr do
             local second = cppr[j]

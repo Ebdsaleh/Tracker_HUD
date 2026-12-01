@@ -70,6 +70,28 @@ local function inspect(root, buffer, label)
         end)
         assert(#parameters == 1 and #names == 1 and markers == 1,
             label .. ": wrapped declaration/name/this drift @" .. line)
+        local list, wrapper, owner = node:parent(), nil, nil
+        if list then wrapper = list:parent() end
+        if wrapper then owner = wrapper:parent() end
+        print("OBSERVED explicit object ancestry " .. label .. " @" .. line .. ": "
+            .. (list and list:type() or "nil") .. " > "
+            .. (wrapper and wrapper:type() or "nil") .. " > "
+            .. (owner and owner:type() or "nil"))
+        local inner_parent = parameters[1]:parent()
+        assert(inner_parent and inner_parent:type() == node:type()
+            and vim.deep_equal({ inner_parent:range() }, { node:range() })
+            and list and list:type() == "parameter_list" and wrapper and owner,
+            label .. ": explicit-object contiguous ancestry drift @" .. line)
+        if line == 10 then
+            assert(wrapper:type() == "lambda_declarator" and owner:type() == "lambda_expression",
+                label .. ": explicit-object lambda path drift @" .. line)
+        elseif line == 5 then
+            assert(wrapper:type() == "function_declarator" and owner:type() == "function_definition",
+                label .. ": explicit-object method path drift @" .. line)
+        else
+            assert(wrapper:type() == "function_declarator" and owner:type() ~= "function_definition",
+                label .. ": explicit-object prototype path drift @" .. line)
+        end
         local fields = parameters[1]:field("declarator")
         assert(#fields == 1, label .. ": explicit-object declarator field drift @" .. line)
         print("OBSERVED explicit object declarator " .. label .. " @" .. line .. ": " .. fields[1]:sexpr())
@@ -129,8 +151,7 @@ local function run()
                         where .. ": unexpected/duplicate parameter or variable @" .. line)
                     if record.object then
                         expect(member.name == "item", where .. ": object name drift @" .. line)
-                        expect(member.source_node_type == "parameter_declaration"
-                            or member.source_node_type == "explicit_object_parameter_declaration",
+                        expect(member.source_node_type == "parameter_declaration",
                             where .. ": unexpected object source node @" .. line)
                     else
                         assert(member.name == "item", where .. ": control name drift @" .. line)

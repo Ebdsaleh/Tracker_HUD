@@ -530,6 +530,17 @@ local function nonvariadic_parameter_field_paths(since)
     return paths
 end
 
+-- The C++23 explicit-object wrapper owns no lexical scope. Its existing
+-- construct availability gate suppresses descendants before C++23.
+-- Extend only the ordinary parameter callable roles, not the defaulted
+-- or variadic roles; the latter cannot be explicit-object parameters.
+local function callable_parameter_paths(declarator, owner)
+    return {
+        { "parameter_list", declarator, owner },
+        { "explicit_object_parameter_declaration", "parameter_list", declarator, owner },
+    }
+end
+
 local lambda_parameter_rule
 
 -- C++ structured bindings have independent identifier children. Suppress
@@ -552,15 +563,19 @@ for _, spec in ipairs(M.scope_members.symbols) do
         spec.syntax.exclusions.field_paths = nonvariadic_parameter_field_paths("cpp20")
         if spec.syntax.constraints then
             lambda_parameter_rule = vim.deepcopy(spec)
-            lambda_parameter_rule.syntax.constraints.parent_path =
-                { "parameter_list", "lambda_declarator", "lambda_expression" }
+            lambda_parameter_rule.syntax.constraints.parent_path = nil
+            lambda_parameter_rule.syntax.constraints.parent_paths =
+                callable_parameter_paths("lambda_declarator", "lambda_expression")
             lambda_parameter_rule.syntax.exclusions.field_paths = nonvariadic_parameter_field_paths("cpp14")
+            spec.syntax.constraints.parent_path = nil
+            spec.syntax.constraints.parent_paths =
+                callable_parameter_paths("function_declarator", "function_definition")
         else
             local role = spec.syntax.exclusions
-            role.parent_paths = {
-                role.parent_path,
-                { "parameter_list", "lambda_declarator", "lambda_expression" },
-            }
+            role.parent_paths = callable_parameter_paths("function_declarator", "function_definition")
+            for _, path in ipairs(callable_parameter_paths("lambda_declarator", "lambda_expression")) do
+                role.parent_paths[#role.parent_paths + 1] = path
+            end
             role.parent_path = nil
         end
     end
