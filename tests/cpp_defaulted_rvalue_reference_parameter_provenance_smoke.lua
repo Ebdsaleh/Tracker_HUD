@@ -182,7 +182,7 @@ local function run()
             defaulted_specs = defaulted_specs + 1
         end
     end
-    assert(defaulted_specs == 2, "defaulted callable/fallback roles drift")
+    assert(defaulted_specs == 3, "defaulted function/lambda/fallback roles drift")
     registry.clear()
     for _, adapter in ipairs({ c, cpp }) do
         local ok, err = registry.register(adapter)

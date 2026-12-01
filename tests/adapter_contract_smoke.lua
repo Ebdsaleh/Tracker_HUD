@@ -269,24 +269,39 @@ local function run()
             },
         }
     end
+    local function expected_nonvariadic_paths(since)
+        local paths = expected_rvalue_paths()
+        paths[2] = {
+            fields = { "type" },
+            node_types = { "placeholder_type_specifier" },
+            unless_available = { language = "cpp", dimension = "standard", since = since },
+        }
+        return paths
+    end
     local expected_defaulted = {
         scope_member_schema.named("optional_parameter_declaration", defaulted_name(), "parameter", {
             language_term = "defaulted parameter",
             fallback_node_type = "identifier",
             binding_mutability = "unknown",
-            exclusions = { field_paths = expected_rvalue_paths() },
+            exclusions = { field_paths = expected_nonvariadic_paths("cpp20") },
             constraints = {
-                parent_paths = {
-                    { "parameter_list", "function_declarator", "function_definition" },
-                    { "parameter_list", "lambda_declarator", "lambda_expression" },
-                },
+                parent_path = { "parameter_list", "function_declarator", "function_definition" },
+            },
+        }),
+        scope_member_schema.named("optional_parameter_declaration", defaulted_name(), "parameter", {
+            language_term = "defaulted parameter",
+            fallback_node_type = "identifier",
+            binding_mutability = "unknown",
+            exclusions = { field_paths = expected_nonvariadic_paths("cpp14") },
+            constraints = {
+                parent_path = { "parameter_list", "lambda_declarator", "lambda_expression" },
             },
         }),
         scope_member_schema.named("optional_parameter_declaration", defaulted_name(), "parameter", {
             language_term = "defaulted parameter",
             fallback_node_type = "identifier",
             exclusions = {
-                field_paths = expected_rvalue_paths(),
+                field_paths = expected_nonvariadic_paths("cpp20"),
                 parent_paths = {
                     { "parameter_list", "function_declarator", "function_definition" },
                     { "parameter_list", "lambda_declarator", "lambda_expression" },
@@ -302,78 +317,49 @@ local function run()
     end
     assert(vim.deep_equal(defaulted_rules, expected_defaulted),
         "C++ defaulted parameter callable/fallback role contract drift")
-    local first_name = defaulted_rules[1].syntax.fields.name
-    local second_name = defaulted_rules[2].syntax.fields.name
-    assert(first_name ~= second_name
-        and first_name.recursive ~= second_name.recursive
-        and first_name.recursive.terminal_node_types ~= second_name.recursive.terminal_node_types
-        and first_name.recursive.container_node_types ~= second_name.recursive.container_node_types
-        and first_name.recursive.single_named_child_node_types ~= second_name.recursive.single_named_child_node_types,
-        "C++ defaulted parameter recursive name declarations must remain independent")
-    for _, spec in ipairs(cpp.scope_members.symbols) do
-        if spec.syntax.node_type == "parameter_declaration" then
-            local plain_name = spec.syntax.fields.name
-            assert(vim.deep_equal(plain_name, first_name)
-                and vim.deep_equal(plain_name, second_name),
-                "C++ plain and defaulted terminal parameter names must agree")
-            for _, name in ipairs({ first_name, second_name }) do
-                assert(plain_name ~= name and plain_name.recursive ~= name.recursive
-                    and plain_name.recursive.terminal_node_types ~= name.recursive.terminal_node_types
-                    and plain_name.recursive.container_node_types ~= name.recursive.container_node_types
-                    and plain_name.recursive.single_named_child_node_types ~= name.recursive.single_named_child_node_types,
-                    "C++ plain and defaulted name declarations must remain independent")
-            end
-        end
-    end
-    assert(defaulted_rules[1].syntax ~= defaulted_rules[2].syntax
-        and defaulted_rules[1].member ~= defaulted_rules[2].member
-        and defaulted_rules[1].syntax.fields ~= defaulted_rules[2].syntax.fields
-        and defaulted_rules[1].syntax.children.name ~= defaulted_rules[2].syntax.children.name
-        and defaulted_rules[1].syntax.constraints.parent_paths
-            ~= defaulted_rules[2].syntax.exclusions.parent_paths
-        and defaulted_rules[1].syntax.constraints.parent_paths[1]
-            ~= defaulted_rules[2].syntax.exclusions.parent_paths[1]
-        and defaulted_rules[1].syntax.constraints.parent_paths[2]
-            ~= defaulted_rules[2].syntax.exclusions.parent_paths[2],
-        "C++ defaulted parameter role declarations must remain independent")
+    local fallback_paths = defaulted_rules[3].syntax.exclusions.parent_paths
+    assert(defaulted_rules[1].syntax.constraints.parent_path ~= fallback_paths[1]
+        and defaulted_rules[2].syntax.constraints.parent_path ~= fallback_paths[2]
+        and fallback_paths[1] ~= fallback_paths[2],
+        "C++ defaulted callable and fallback paths must remain independent")
     for _, spec in ipairs(c.scope_members.symbols) do
         assert(spec.syntax.node_type ~= "optional_parameter_declaration",
             "C must not inherit C++ defaulted parameter declarations")
     end
     print("PASS C++ defaulted parameter recursive name and callable/fallback role contract")
     local parameter_gates, path_entries, placeholder_entries = {}, {}, {}
-    local plain_rules = {}
+    local nonvariadic_rules = {}
+    local plain_count = 0
     for _, spec in ipairs(cpp.scope_members.symbols) do
         if spec.syntax.node_type == "parameter_declaration"
             or spec.syntax.node_type == "optional_parameter_declaration" then
             local paths = spec.syntax.exclusions.field_paths
-            local expected = expected_rvalue_paths()
+            local constraints = spec.syntax.constraints or {}
+            local since = vim.deep_equal(constraints.parent_path,
+                { "parameter_list", "lambda_declarator", "lambda_expression" }) and "cpp14" or "cpp20"
             if spec.syntax.node_type == "parameter_declaration" then
-                plain_rules[#plain_rules + 1] = spec
-                local since = #plain_rules == 3 and "cpp14" or "cpp20"
-                expected[2] = {
-                    fields = { "type" },
-                    node_types = { "placeholder_type_specifier" },
-                    unless_available = { language = "cpp", dimension = "standard", since = since },
-                }
-                local entry = paths[2]
-                for _, other in ipairs(placeholder_entries) do
-                    assert(entry ~= other and entry.fields ~= other.fields
-                        and entry.node_types ~= other.node_types
-                        and entry.unless_available ~= other.unless_available,
-                        "C++ ordinary placeholder declarations must remain independent")
-                end
-                for _, pack in ipairs(pack_rules) do
-                    local other = pack.syntax.exclusions.field_paths[1]
-                    assert(entry ~= other and entry.fields ~= other.fields
-                        and entry.node_types ~= other.node_types
-                        and entry.unless_available ~= other.unless_available,
-                        "C++ ordinary and pack placeholder declarations must remain independent")
-                end
-                placeholder_entries[#placeholder_entries + 1] = entry
+                plain_count = plain_count + 1
+                assert(since == (plain_count == 3 and "cpp14" or "cpp20"),
+                    "C++ ordinary placeholder role availability drift")
             end
-            assert(vim.deep_equal(paths, expected),
+            assert(vim.deep_equal(paths, expected_nonvariadic_paths(since)),
                 "C++ direct/nested rvalue and placeholder availability policy drift")
+            nonvariadic_rules[#nonvariadic_rules + 1] = spec
+            local placeholder = paths[2]
+            for _, other in ipairs(placeholder_entries) do
+                assert(placeholder ~= other and placeholder.fields ~= other.fields
+                    and placeholder.node_types ~= other.node_types
+                    and placeholder.unless_available ~= other.unless_available,
+                    "C++ ordinary/defaulted placeholder declarations must remain independent")
+            end
+            for _, pack in ipairs(pack_rules) do
+                local other = pack.syntax.exclusions.field_paths[1]
+                assert(placeholder ~= other and placeholder.fields ~= other.fields
+                    and placeholder.node_types ~= other.node_types
+                    and placeholder.unless_available ~= other.unless_available,
+                    "C++ non-variadic and pack placeholder declarations must remain independent")
+            end
+            placeholder_entries[#placeholder_entries + 1] = placeholder
             for _, other in ipairs(parameter_gates) do
                 assert(paths ~= other, "C++ parameter gate lists must remain independent")
             end
@@ -391,12 +377,15 @@ local function run()
             parameter_gates[#parameter_gates + 1] = paths
         end
     end
-    assert(#parameter_gates == 5 and #path_entries == 5 and #placeholder_entries == 3,
+    assert(plain_count == 3 and #defaulted_rules == 3
+        and #parameter_gates == 6 and #path_entries == 6 and #placeholder_entries == 6,
         "C++ ordinary/defaulted parameter gate count drift")
-    for i, first in ipairs(plain_rules) do
-        for j = i + 1, #plain_rules do
-            local second = plain_rules[j]
+    for i, first in ipairs(nonvariadic_rules) do
+        for j = i + 1, #nonvariadic_rules do
+            local second = nonvariadic_rules[j]
             local n1, n2 = first.syntax.fields.name, second.syntax.fields.name
+            assert(vim.deep_equal(n1, n2),
+                "C++ plain and defaulted terminal parameter names must agree")
             assert(first.syntax ~= second.syntax and first.member ~= second.member
                 and first.syntax.fields ~= second.syntax.fields
                 and first.syntax.children.name ~= second.syntax.children.name
@@ -404,10 +393,11 @@ local function run()
                 and n1.recursive.terminal_node_types ~= n2.recursive.terminal_node_types
                 and n1.recursive.container_node_types ~= n2.recursive.container_node_types
                 and n1.recursive.single_named_child_node_types ~= n2.recursive.single_named_child_node_types,
-                "C++ ordinary parameter roles must remain independent")
+                "C++ ordinary/defaulted parameter roles must remain independent")
         end
     end
     print("PASS C++ ordinary placeholder C++14/C++20 availability and independent pack gates")
+    print("PASS C++ defaulted placeholder C++14/C++20 availability and independent non-variadic gates")
     print("PASS C++ ordinary/defaulted direct rvalue availability policy and isolation")
     print("PASS C++ ordinary/defaulted nested rvalue availability policy and isolation")
     print("PASS C++ ordinary/defaulted recursive rvalue availability policy and isolation")

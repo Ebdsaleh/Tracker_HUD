@@ -507,7 +507,7 @@ local function placeholder_parameter_field_paths(since)
     }
 end
 
-local function ordinary_parameter_field_paths(since)
+local function nonvariadic_parameter_field_paths(since)
     local paths = rvalue_field_paths()
     paths[#paths + 1] = placeholder_parameter_field_paths(since)[1]
     return paths
@@ -532,12 +532,12 @@ for _, spec in ipairs(M.scope_members.symbols) do
         -- Keep their exact contiguous paths disjoint and prevent fallback
         -- from re-admitting an unavailable callable parameter.
         spec.syntax.exclusions = spec.syntax.exclusions or {}
-        spec.syntax.exclusions.field_paths = ordinary_parameter_field_paths("cpp20")
+        spec.syntax.exclusions.field_paths = nonvariadic_parameter_field_paths("cpp20")
         if spec.syntax.constraints then
             lambda_parameter_rule = vim.deepcopy(spec)
             lambda_parameter_rule.syntax.constraints.parent_path =
                 { "parameter_list", "lambda_declarator", "lambda_expression" }
-            lambda_parameter_rule.syntax.exclusions.field_paths = ordinary_parameter_field_paths("cpp14")
+            lambda_parameter_rule.syntax.exclusions.field_paths = nonvariadic_parameter_field_paths("cpp14")
         else
             local role = spec.syntax.exclusions
             role.parent_paths = {
@@ -607,40 +607,37 @@ table.insert(
 -- C++ class, namespace, and alias declarations add visible source symbols.
 -- These are declarations, not claims about allocated objects or lifetimes.
 
--- C++ defaulted parameters in function definitions and lambdas participate
--- in lexical shadow provenance. Other grammatical roles remain observations.
--- The enclosing lambda's standard gate also covers defaulted parameters.
--- Follow the same recursive name fields as plain parameters; never
--- traverse the separate default argument field for the declared name.
+-- Defaulted parameters use the same non-variadic availability rules
+-- as ordinary parameters, but never traverse the separate default argument
+-- for name discovery. Keep function, lambda and fallback roles disjoint.
+local function defaulted_parameter_name()
+    return {
+        field = "declarator",
+        recursive = {
+            field = "declarator",
+            terminal_node_types = { "identifier" },
+            container_node_types = {
+                "pointer_declarator", "array_declarator", "reference_declarator",
+                "parenthesized_declarator",
+            },
+            single_named_child_node_types = { "reference_declarator", "parenthesized_declarator" },
+        },
+    }
+end
+
 table.insert(
     M.scope_members.symbols,
     scope_member_schema.named(
         "optional_parameter_declaration",
-        {
-            field = "declarator",
-            recursive = {
-                field = "declarator",
-                terminal_node_types = { "identifier" },
-                container_node_types = {
-                    "pointer_declarator", "array_declarator", "reference_declarator",
-                    "parenthesized_declarator",
-                },
-                single_named_child_node_types = { "reference_declarator", "parenthesized_declarator" },
-            },
-        },
+        defaulted_parameter_name(),
         "parameter",
         {
-            language_term =
-                "defaulted parameter",
-            fallback_node_type =
-                "identifier",
+            language_term = "defaulted parameter",
+            fallback_node_type = "identifier",
             binding_mutability = "unknown",
-            exclusions = { field_paths = rvalue_field_paths() },
+            exclusions = { field_paths = nonvariadic_parameter_field_paths("cpp20") },
             constraints = {
-                parent_paths = {
-                    { "parameter_list", "function_declarator", "function_definition" },
-                    { "parameter_list", "lambda_declarator", "lambda_expression" },
-                },
+                parent_path = { "parameter_list", "function_declarator", "function_definition" },
             },
         }
     )
@@ -649,26 +646,30 @@ table.insert(
     M.scope_members.symbols,
     scope_member_schema.named(
         "optional_parameter_declaration",
-        {
-            field = "declarator",
-            recursive = {
-                field = "declarator",
-                terminal_node_types = { "identifier" },
-                container_node_types = {
-                    "pointer_declarator", "array_declarator", "reference_declarator",
-                    "parenthesized_declarator",
-                },
-                single_named_child_node_types = { "reference_declarator", "parenthesized_declarator" },
-            },
-        },
+        defaulted_parameter_name(),
         "parameter",
         {
-            language_term =
-                "defaulted parameter",
-            fallback_node_type =
-                "identifier",
+            language_term = "defaulted parameter",
+            fallback_node_type = "identifier",
+            binding_mutability = "unknown",
+            exclusions = { field_paths = nonvariadic_parameter_field_paths("cpp14") },
+            constraints = {
+                parent_path = { "parameter_list", "lambda_declarator", "lambda_expression" },
+            },
+        }
+    )
+)
+table.insert(
+    M.scope_members.symbols,
+    scope_member_schema.named(
+        "optional_parameter_declaration",
+        defaulted_parameter_name(),
+        "parameter",
+        {
+            language_term = "defaulted parameter",
+            fallback_node_type = "identifier",
             exclusions = {
-                field_paths = rvalue_field_paths(),
+                field_paths = nonvariadic_parameter_field_paths("cpp20"),
                 parent_paths = {
                     { "parameter_list", "function_declarator", "function_definition" },
                     { "parameter_list", "lambda_declarator", "lambda_expression" },
