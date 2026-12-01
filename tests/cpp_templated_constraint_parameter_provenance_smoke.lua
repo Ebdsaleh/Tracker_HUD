@@ -328,6 +328,31 @@ local function inspect_grammar(root, buffer, label)
                         and vim.treesitter.get_node_text(constraints[1], buffer) == constraint_text,
                         label .. ": named constraint field drift @" .. line)
                     if record.templated then
+                        local terminal = constraints[1]
+                        if record.qualified then
+                            assert(terminal:type() == "qualified_identifier",
+                                label .. ": qualified templated constraint terminal drift @" .. line)
+                            local scopes, names = terminal:field("scope"), terminal:field("name")
+                            assert(#scopes == 1 and scopes[1]:type() == "namespace_identifier"
+                                and vim.treesitter.get_node_text(scopes[1], buffer) == "concepts"
+                                and #names == 1, label .. ": qualified templated scope/name drift @" .. line)
+                            terminal = names[1]
+                        end
+                        assert(terminal:type() == "template_type",
+                            label .. ": template constraint terminal drift @" .. line)
+                        local names, args = terminal:field("name"), terminal:field("arguments")
+                        assert(#names == 1 and names[1]:type() == "type_identifier"
+                            and vim.treesitter.get_node_text(names[1], buffer) == "Relates"
+                            and #args == 1 and args[1]:type() == "template_argument_list"
+                            and vim.treesitter.get_node_text(args[1], buffer) == "<int>",
+                            label .. ": template constraint name/arguments drift @" .. line)
+                        local arg = args[1]:named_child(0)
+                        assert(args[1]:named_child_count() == 1 and arg:type() == "type_descriptor",
+                            label .. ": template constraint argument cardinality drift @" .. line)
+                        local types = arg:field("type")
+                        assert(#types == 1 and types[1]:type() == "primitive_type"
+                            and vim.treesitter.get_node_text(types[1], buffer) == "int",
+                            label .. ": template constraint argument type drift @" .. line)
                         print("OBSERVED templated constraint terminal " .. label .. " @" .. line
                             .. ": " .. constraints[1]:type() .. " " .. constraints[1]:sexpr())
                     elseif record.qualified then
