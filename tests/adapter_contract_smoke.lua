@@ -106,7 +106,7 @@ local function run()
     local function expected_constraint_path()
         return {
             fields = { "type", "constraint" },
-            node_types = { "type_identifier" },
+            node_types = { "type_identifier", "qualified_identifier" },
             unless_available = { language = "cpp", dimension = "standard", since = "cpp20" },
         }
     end

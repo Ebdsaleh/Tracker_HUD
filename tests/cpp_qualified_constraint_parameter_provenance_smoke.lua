@@ -226,6 +226,14 @@ local function inspect_grammar(root, buffer, label)
                         and vim.treesitter.get_node_text(constraints[1], buffer) == constraint_text,
                         label .. ": named constraint field drift @" .. line)
                     if record.qualified then
+                        assert(constraints[1]:type() == "qualified_identifier",
+                            label .. ": qualified constraint terminal drift @" .. line)
+                        local scopes, names = constraints[1]:field("scope"), constraints[1]:field("name")
+                        assert(#scopes == 1 and scopes[1]:type() == "namespace_identifier"
+                            and vim.treesitter.get_node_text(scopes[1], buffer) == "concepts"
+                            and #names == 1 and names[1]:type() == "type_identifier"
+                            and vim.treesitter.get_node_text(names[1], buffer) == "Accepts",
+                            label .. ": qualified constraint scope/name drift @" .. line)
                         print("OBSERVED qualified constraint terminal " .. label .. " @" .. line
                             .. ": " .. constraints[1]:type() .. " " .. constraints[1]:sexpr())
                     else

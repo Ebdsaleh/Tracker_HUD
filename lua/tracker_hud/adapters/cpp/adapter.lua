@@ -511,7 +511,7 @@ local function placeholder_parameter_field_paths(since)
     if since == "cpp14" then
         paths[#paths + 1] = {
             fields = { "type", "constraint" },
-            node_types = { "type_identifier" },
+            node_types = { "type_identifier", "qualified_identifier" },
             unless_available = {
                 language = "cpp",
                 dimension = "standard",

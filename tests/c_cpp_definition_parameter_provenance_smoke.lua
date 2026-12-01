@@ -280,7 +280,7 @@ local function run()
     expected_cpp[3].syntax.exclusions.field_paths[2].unless_available.since = "cpp14"
     expected_cpp[3].syntax.exclusions.field_paths[3] = {
         fields = { "type", "constraint" },
-        node_types = { "type_identifier" },
+        node_types = { "type_identifier", "qualified_identifier" },
         unless_available = { language = "cpp", dimension = "standard", since = "cpp20" },
     }
     assert(vim.deep_equal(expected_cpp, cppr),
