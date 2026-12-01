@@ -161,17 +161,27 @@ end
 local function policy(adapter, totals)
     local rules, definition, fallback, lambda = {}, nil, nil, nil
     local lambda_path = { "parameter_list", "lambda_declarator", "lambda_expression" }
+    local wrapped_definition = {
+        "explicit_object_parameter_declaration", "parameter_list", "function_declarator", "function_definition",
+    }
+    local wrapped_lambda = {
+        "explicit_object_parameter_declaration", "parameter_list", "lambda_declarator", "lambda_expression",
+    }
+    local definition_paths = { definition_path, wrapped_definition }
+    local lambda_paths = { lambda_path, wrapped_lambda }
+    local fallback_paths = { definition_path, wrapped_definition, lambda_path, wrapped_lambda }
     for _, spec in ipairs(adapter.scope_members.symbols) do
         if spec.syntax.node_type == "parameter_declaration" and spec.member.kind == "parameter" then
             rules[#rules + 1] = spec
             local constraints, exclusions = spec.syntax.constraints or {}, spec.syntax.exclusions or {}
-            if vim.deep_equal(constraints.parent_path, definition_path) then
+            if (adapter.name == "c" and vim.deep_equal(constraints.parent_path, definition_path))
+                or (adapter.name == "cpp" and vim.deep_equal(constraints.parent_paths, definition_paths)) then
                 assert(not definition, adapter.name .. ": duplicate definition parameter rule")
                 definition = spec
-            elseif adapter.name == "cpp" and vim.deep_equal(constraints.parent_path, lambda_path) then
+            elseif adapter.name == "cpp" and vim.deep_equal(constraints.parent_paths, lambda_paths) then
                 assert(not lambda, "duplicate lambda parameter rule")
                 lambda = spec
-            elseif (adapter.name == "cpp" and vim.deep_equal(exclusions.parent_paths, { definition_path, lambda_path }))
+            elseif (adapter.name == "cpp" and vim.deep_equal(exclusions.parent_paths, fallback_paths))
                 or (adapter.name == "c" and vim.deep_equal(exclusions.parent_path, definition_path)) then
                 assert(not fallback, adapter.name .. ": duplicate fallback parameter rule")
                 fallback = spec
