@@ -103,16 +103,37 @@ local function same_node(left, right)
         and l.end_column == r.end_column
 end
 
+-- Parentheses preserve the value only along an exact, single-expression
+-- path. Do not cross calls, casts, conditionals or malformed wrappers.
+local function parenthesized_child(node)
+    if node and node:type() == "parenthesized_expression"
+        and not node:has_error() and node:named_child_count() == 1
+    then
+        return node:named_child(0)
+    end
+    return nil
+end
+
+local function producer_value_root(node)
+    local current = node
+    local parent = current and current:parent() or nil
+    while parent and same_node(current, parenthesized_child(parent)) do
+        current = parent
+        parent = current:parent()
+    end
+    return current
+end
+
 local function initializer_binding(bufnr, node)
+    node = producer_value_root(node)
     local parent = node and node:parent() or nil
     if not parent or parent:type() ~= "init_declarator"
         or not same_node(node, ts_utils.get_child_by_field_name(parent, "value"))
     then
         return nil
     end
-    -- Only the immediate initializer value is direct producer evidence.
-    -- Nested calls, conditionals and other expression wrappers do not prove
-    -- which value reaches the declaration. Transparency needs its own policy.
+    -- The exact initializer value may be grouped, but no other expression
+    -- wrapper establishes which value reaches this declaration.
     return declarator_identifier_text(bufnr,
         ts_utils.get_child_by_field_name(parent, "declarator"))
 end
@@ -130,6 +151,7 @@ local function direct_assignment(node)
 end
 
 local function assignment_binding(bufnr, node)
+    node = producer_value_root(node)
     local assignment = node and node:parent() or nil
     if not direct_assignment(assignment)
         or not same_node(node, ts_utils.get_child_by_field_name(assignment, "right"))
@@ -528,6 +550,7 @@ local function assignment_declaration_scope(
     node,
     binding
 )
+    node = producer_value_root(node)
     local assignment = node and node:parent() or nil
     if not assignment
         or assignment:type() ~= "assignment_expression"
@@ -845,10 +868,21 @@ function M.collect(bufnr, root_node, language, cursor_line)
         end
 
         local direct_producer = false
+        local grouped_fact
+        local grouped_child = parenthesized_child(node)
+        local right = direct_assignment(node)
+            and ts_utils.get_child_by_field_name(node, "right") or nil
         for child in node:iter_children() do
             local child_fact = visit(child)
-            if child_fact and child_fact.metadata.pointer_binding_origin == "assignment" then
-                direct_producer = true
+            if child_fact then
+                if same_node(child, grouped_child) then
+                    grouped_fact = child_fact
+                end
+                if same_node(child, right)
+                    and child_fact.metadata.pointer_binding_origin == "assignment"
+                then
+                    direct_producer = true
+                end
             end
         end
 
@@ -866,7 +900,9 @@ function M.collect(bufnr, root_node, language, cursor_line)
                     "assignment", true)
             end
         end
-        return fact
+        -- Propagate only through a verified transparent wrapper. In particular
+        -- an inner assignment does not become the outer assignment's producer.
+        return fact or grouped_fact
     end
 
     visit(root_node)
