@@ -513,7 +513,14 @@ M.scope_members = {
         -- distinguish const qualification or prove runtime mutability.
         scope_member_schema.named(
             "init_declarator",
-            "declarator",
+            {
+                field = "declarator",
+                recursive = {
+                    field = "declarator",
+                    terminal_node_types = { "identifier" },
+                    container_node_types = { "pointer_declarator", "array_declarator" },
+                },
+            },
             "variable",
             {
                 language_term =
@@ -531,7 +538,14 @@ M.scope_members = {
         ),
         scope_member_schema.named(
             "init_declarator",
-            "declarator",
+            {
+                field = "declarator",
+                recursive = {
+                    field = "declarator",
+                    terminal_node_types = { "identifier" },
+                    container_node_types = { "pointer_declarator", "array_declarator" },
+                },
+            },
             "variable",
             {
                 language_term =

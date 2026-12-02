@@ -84,6 +84,13 @@ local function run()
             language .. ": direct/shared member parity")
         local by_line, used = {}, {}
         for _, member in ipairs(source) do
+            if member.kind == "variable" or member.kind == "parameter" then
+                print("OBSERVED pointer identity candidate " .. language .. " @" .. member.line
+                    .. " name=" .. tostring(member.name) .. " kind=" .. member.kind
+                    .. " binding=" .. tostring(member.is_binding)
+                    .. " owner=" .. tostring(member.scope_start_line) .. "-" .. tostring(member.scope_end_line)
+                    .. " visible=" .. tostring(member.visibility_start_line) .. "-" .. tostring(member.visibility_end_line))
+            end
             if member.is_binding and member.name == "ptr" then
                 assert((member.line == 2 or member.line == 6 or member.line == 12)
                     and not by_line[member.line] and type(member.id) == "string"

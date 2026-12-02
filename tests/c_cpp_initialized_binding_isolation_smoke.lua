@@ -35,6 +35,27 @@ end
 local function check_policy(c, cpp)
     local c_rules, cpp_rules = initializer_rules(c), initializer_rules(cpp)
     local cpp_opted_in = cpp_rules["initialized variable"].member.mutability ~= nil
+    local expected_name = {
+        field = "declarator",
+        recursive = {
+            field = "declarator",
+            terminal_node_types = { "identifier" },
+            container_node_types = { "pointer_declarator", "array_declarator" },
+        },
+    }
+    local name_refs = {}
+    for _, rules in ipairs({ c_rules, cpp_rules }) do
+        for _, rule in pairs(rules) do
+            local name = rule.syntax.fields.name
+            assert(vim.deep_equal(name, expected_name),
+                "initialized variable canonical declarator policy drift")
+            for _, ref in ipairs({ name, name.recursive,
+                name.recursive.terminal_node_types, name.recursive.container_node_types }) do
+                assert(not name_refs[ref], "initialized declarator policy aliases another role")
+                name_refs[ref] = true
+            end
+        end
+    end
     for term, c_rule in pairs(c_rules) do
         local cpp_rule = cpp_rules[term]
         assert(c_rule ~= cpp_rule and c_rule.member ~= cpp_rule.member
