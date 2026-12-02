@@ -49,6 +49,7 @@ local function run()
             local work, phases, active = {}, {}, {}
             local opts = {
                 profile_prefix = "probe",
+                retain_expired_predecessors = true,
                 profile_counter = function(name, delta)
                     assert(work[name] == nil, "counter emitted twice: " .. name)
                     work[name] = delta
@@ -65,8 +66,33 @@ local function run()
                 end,
             }
             local all = memory.collect(buffer, root, language, #lines, source, opts)
-            assert(vim.deep_equal(all, memory.collect(buffer, root, language, #lines, source)),
-                language .. ": profiling changed facts")
+            local optimized_work = {}
+            local optimized = memory.collect(buffer, root, language, #lines, source, {
+                profile_prefix = "probe",
+                profile_counter = function(name, delta)
+                    assert(optimized_work[name] == nil, "duplicate optimized counter")
+                    optimized_work[name] = delta
+                end,
+            })
+            assert(vim.deep_equal(all, optimized)
+                and vim.deep_equal(all, memory.collect(buffer, root, language, #lines, source)),
+                language .. ": reference/optimized/unprofiled fact parity")
+            -- Missing/incomplete evidence must not authorize a different
+            -- predecessor or bypass a legacy declaration/write barrier.
+            local incomplete = {}
+            for _, member in ipairs(source) do
+                if member.id ~= by_line[4].id then incomplete[#incomplete+1] = member end
+            end
+            for _, evidence in ipairs({ {}, incomplete, source }) do
+                assert(vim.deep_equal(
+                    memory.collect(buffer, root, language, #lines, evidence),
+                    memory.collect(buffer, root, language, #lines, evidence,
+                        { retain_expired_predecessors = true })),
+                    language .. ": optional evidence parity")
+            end
+            assert(vim.deep_equal(memory.collect(buffer, root, language, #lines),
+                memory.collect(buffer, root, language, #lines, nil,
+                    { retain_expired_predecessors = true })), language .. ": legacy parity")
             assert(vim.deep_equal(original, source), language .. ": source mutated")
             assert(#all == 1 + 3 * count, language .. ": fact count")
             local outer = by_line[2].id
@@ -105,13 +131,14 @@ local function run()
                 assert(phases["probe." .. name], "missing phase " .. name)
             end
             -- Each expired loop contributes a declaration barrier and producer.
-            -- For the current reverse scan: inner release checks 1 entry,
+            -- For the retained reference scan: inner release checks 1 entry,
             -- outer release checks 2*i expired entries plus the outer producer.
             local expected_work = {
                 entries = 1 + 4*count, facts = 1 + 3*count, barriers = count,
                 identity_requests = 1 + 4*count, identity_resolved = 1 + 4*count,
                 predecessor_queries = 1 + 2*count,
                 predecessor_candidates = count*(count+3),
+                predecessor_expired_pruned = 0,
                 canonical_agreements = 2*count, canonical_conflicts = 0,
             }
             for name, expected in pairs(expected_work) do
@@ -121,6 +148,17 @@ local function run()
                 assert(actual == expected, language .. ": work mismatch " .. name)
             end
             assert(work["probe.nodes_visited"] > #all, "missing node work")
+            for name, expected in pairs(expected_work) do
+                if name == "predecessor_candidates" then expected = 4*count end
+                if name == "predecessor_expired_pruned" then expected = 2*count end
+                local actual = optimized_work["probe." .. name]
+                print("OBSERVED optimized predecessor work " .. language .. " loops=" .. count
+                    .. " " .. name .. "=" .. tostring(actual) .. " expected=" .. expected)
+                assert(actual == expected, language .. ": optimized work mismatch " .. name)
+            end
+            assert(optimized_work["probe.nodes_visited"] == work["probe.nodes_visited"],
+                language .. ": discovery workload changed")
+            assert(vim.deep_equal(original, source), language .. ": source mutated")
             vim.api.nvim_buf_delete(buffer, { force = true })
         end
     end

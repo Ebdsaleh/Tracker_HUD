@@ -117,6 +117,7 @@ local function run()
             entries = 195, facts = 195, barriers = 0,
             identity_requests = 195, identity_resolved = 195,
             predecessor_queries = 195, predecessor_candidates = 97,
+            predecessor_expired_pruned = 0,
             canonical_agreements = 97, canonical_conflicts = 0,
         }
         for name, total in pairs(expected_work) do

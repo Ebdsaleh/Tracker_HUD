@@ -9,6 +9,7 @@
 
 local ts_utils = require("tracker_hud.treesitter_utils")
 local member_model = require("tracker_hud.scope_member_model")
+local source_history = require("tracker_hud.source_order_history")
 
 local M = {}
 
@@ -311,49 +312,14 @@ local function position_before(
     return (left_column or 0) < (right_column or 0)
 end
 
-local function scope_contains_position(scope, line, column)
-    if not scope then
-        return true
-    end
-
-    if position_before(
-        line,
-        column,
-        scope.start_line,
-        scope.start_column
-    ) then
-        return false
-    end
-
-    return position_before(
-        line,
-        column,
-        scope.end_line,
-        scope.end_column
-    )
+local function binding_scope(record)
+    return (record.metadata or {}).pointer_binding_scope
 end
 
-local function visible_predecessor(scoped_producers, name, fact, work)
+local function visible_predecessor(scoped_producers, name, fact, work, retain_expired)
     if work then work.predecessor_queries = work.predecessor_queries + 1 end
-    local producers = scoped_producers[name]
-    if not producers then
-        return nil
-    end
-
-    for index = #producers, 1, -1 do
-        if work then work.predecessor_candidates = work.predecessor_candidates + 1 end
-        local candidate = producers[index]
-        local candidate_metadata = candidate.metadata or {}
-        if scope_contains_position(
-            candidate_metadata.pointer_binding_scope,
-            fact.source_line,
-            fact.source_column or 0
-        ) then
-            return candidate
-        end
-    end
-
-    return nil
+    return source_history.latest_visible(scoped_producers[name],
+        fact.source_line, fact.source_column or 0, binding_scope, work, retain_expired)
 end
 
 local function declaration_has_direct_binding(
@@ -822,10 +788,13 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members, opts
     local begin_phase = opts and opts.profile_begin
     local end_phase = opts and opts.profile_end
     local counter = opts and opts.profile_counter
+    -- Reference mode is for differential verification, never context policy.
+    local retain_expired = opts and opts.retain_expired_predecessors == true
     local work = type(counter) == "function" and {
         nodes_visited = 0, entries = 0, facts = 0, barriers = 0,
         identity_requests = 0, identity_resolved = 0,
         predecessor_queries = 0, predecessor_candidates = 0,
+        predecessor_expired_pruned = 0,
         canonical_agreements = 0, canonical_conflicts = 0,
     } or nil
     local function start(name)
@@ -1032,7 +1001,8 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members, opts
                     scoped_producers,
                     pointer_target,
                     fact,
-                    work
+                    work,
+                    retain_expired
                 )
             if work and predecessor then
                 local target_id = metadata.pointer_target_member_id
@@ -1072,7 +1042,8 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members, opts
                         scoped_producers,
                         pointer_binding,
                         fact,
-                        work
+                        work,
+                        retain_expired
                     )
                 if previous then
                     if work then
