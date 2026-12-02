@@ -16,6 +16,37 @@ local function run()
         local ok, err = registry.register(adapter)
         assert(ok, tostring(err))
     end
+    -- Generic model control: a raw endpoint at the next line's column zero
+    -- must remain exact while the inclusive HUD line projection is normalized.
+    local raw = { start_line = 2, start_column = 4, end_line = 4, end_column = 0 }
+    local records = {}
+    model.add(records, {}, "probe", "variable",
+        { start_line = 2, start_column = 4, end_line = 2, end_column = 9 },
+        { member_is_binding = true, scope_depth = 1,
+            scope_range = { start_line = 1, start_column = 0, end_line = 6, end_column = 0 },
+            member_visibility_range = raw }, {})
+    local probe = assert(records[1])
+    assert(probe.visibility_start_line == 2 and probe.visibility_end_line == 3
+        and vim.deep_equal(probe.visibility_source_range, raw)
+        and probe.visibility_source_range ~= raw, "raw lifetime projection/isolation")
+    raw.end_line = 5
+    local probe_index = model.index_bindings(records)
+    assert(model.resolve_binding_at(probe_index, "probe", 2, 3) == nil
+        and model.resolve_binding_at(probe_index, "probe", 2, 4) == probe.id
+        and model.resolve_binding_at(probe_index, "probe", 3, 99) == probe.id
+        and model.resolve_binding_at(probe_index, "probe", 4, 0) == nil,
+        "generic half-open lifetime boundary")
+    local legacy = vim.deepcopy(probe)
+    legacy.visibility_source_range = nil
+    assert(model.resolve_binding_at(model.index_bindings({ legacy }), "probe", 3, 99) == probe.id
+        and model.resolve_binding_at(model.index_bindings({ legacy }), "probe", 4, 0) == nil,
+        "legacy line-only visibility changed")
+    local malformed = vim.deepcopy(probe)
+    malformed.visibility_source_range.end_column = nil
+    assert(model.resolve_binding_at(model.index_bindings({ malformed }), "probe", 3, 1) == nil,
+        "malformed exact lifetime widened to legacy bounds")
+    print("PASS generic half-open lifetime projection, immutable copy and legacy fallback")
+
     local defects = {}
     local function expect(ok, message)
         if not ok then
@@ -65,6 +96,28 @@ local function run()
         local inside = assert(line:find("ptr", first, true)) - 1
         local outside = assert(line:find("ptr", second, true)) - 1
         local index = model.index_bindings(source)
+        local loop
+        local function find_loop(node)
+            if node:type() == "for_statement" then
+                assert(not loop, "unexpected second loop")
+                loop = node
+            end
+            for child in node:iter_children() do find_loop(child) end
+        end
+        find_loop(root)
+        assert(loop, language .. ": missing loop grammar")
+        local sr, sc, er, ec = loop:range()
+        assert(sr == 3 and er == 3 and inside < ec and outside >= ec,
+            language .. ": exact loop boundary control")
+        assert(vim.deep_equal(inner.visibility_source_range, {
+            start_line = sr + 1, start_column = sc,
+            end_line = er + 1, end_column = ec,
+        }) and outer.visibility_source_range == nil,
+            language .. ": retained half-open visibility range drift")
+        assert(model.resolve_binding_at(index, "ptr", 4, ec - 1) == inner.id
+            and model.resolve_binding_at(index, "ptr", 4, ec) == outer.id,
+            language .. ": exact exclusive endpoint")
+        print("PASS " .. language .. " exact loop endpoint @" .. ec)
         local inside_id = model.resolve_binding_at(index, "ptr", 4, inside)
         local outside_id = model.resolve_binding_at(index, "ptr", 4, outside)
         print("OBSERVED same-line lookup " .. language .. " inside=" .. tostring(inside_id)

@@ -152,7 +152,14 @@ function M.resolve_binding_at(index, name, line, column, declaration)
             and type(depth) == "number" and not before(line, column, start, col)
             and in_range(line, column, member.scope_start_line, member.scope_start_column,
                 member.scope_end_line, member.scope_end_column)
-        if eligible and (member.visibility_start_line ~= nil or member.visibility_end_line ~= nil) then
+        -- Exact structural lifetime is independent of the inclusive line
+        -- projection used for HUD selection. Never widen a supplied range.
+        local visibility = member.visibility_source_range
+        if eligible and visibility ~= nil then
+            eligible = type(visibility) == "table"
+                and in_range(line, column, visibility.start_line, visibility.start_column,
+                    visibility.end_line, visibility.end_column)
+        elseif eligible and (member.visibility_start_line ~= nil or member.visibility_end_line ~= nil) then
             eligible = type(member.visibility_start_line) == "number"
                 and type(member.visibility_end_line) == "number"
                 and line >= member.visibility_start_line and line <= member.visibility_end_line
@@ -469,6 +476,15 @@ function M.add(members, seen, name, kind, source_range, state, metadata)
             visibility_start_line,
         visibility_end_line =
             visibility_end_line,
+        -- Preserve the original half-open coordinates before line-only
+        -- normalization, without retaining a mutable discovery-state alias.
+        visibility_source_range =
+            member_visibility_range and {
+                start_line = member_visibility_range.start_line,
+                start_column = member_visibility_range.start_column,
+                end_line = member_visibility_range.end_line,
+                end_column = member_visibility_range.end_column,
+            } or nil,
 
         source_start_line = line,
         source_start_column = source_start_column,
