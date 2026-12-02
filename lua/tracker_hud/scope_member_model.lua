@@ -133,6 +133,26 @@ local function in_range(line, column, start_line, start_column, end_line, end_co
         and before(line, column, end_line, end_column)
 end
 
+-- Structural visibility is shared by lookup and shadow provenance.
+-- Line-only callers retain the established inclusive projection.
+function M.binding_visible_at(member, line, column)
+    if type(line) ~= "number" then
+        return false
+    end
+    local visibility = member.visibility_source_range
+    if visibility ~= nil and type(column) == "number" then
+        return type(visibility) == "table"
+            and in_range(line, column, visibility.start_line, visibility.start_column,
+                visibility.end_line, visibility.end_column)
+    end
+    if member.visibility_start_line ~= nil or member.visibility_end_line ~= nil then
+        return type(member.visibility_start_line) == "number"
+            and type(member.visibility_end_line) == "number"
+            and line >= member.visibility_start_line and line <= member.visibility_end_line
+    end
+    return visibility == nil
+end
+
 -- Resolve a declaration by exact source range, or a use by lexical
 -- containment, explicit lifetime, and source order. Do not perform language
 -- name lookup, type inference or invent a binding absent from the snapshot.
@@ -152,17 +172,8 @@ function M.resolve_binding_at(index, name, line, column, declaration)
             and type(depth) == "number" and not before(line, column, start, col)
             and in_range(line, column, member.scope_start_line, member.scope_start_column,
                 member.scope_end_line, member.scope_end_column)
-        -- Exact structural lifetime is independent of the inclusive line
-        -- projection used for HUD selection. Never widen a supplied range.
-        local visibility = member.visibility_source_range
-        if eligible and visibility ~= nil then
-            eligible = type(visibility) == "table"
-                and in_range(line, column, visibility.start_line, visibility.start_column,
-                    visibility.end_line, visibility.end_column)
-        elseif eligible and (member.visibility_start_line ~= nil or member.visibility_end_line ~= nil) then
-            eligible = type(member.visibility_start_line) == "number"
-                and type(member.visibility_end_line) == "number"
-                and line >= member.visibility_start_line and line <= member.visibility_end_line
+        if eligible then
+            eligible = M.binding_visible_at(member, line, column)
         end
         if eligible and declaration then
             eligible = start == declaration.start_line and col == declaration.start_column
@@ -247,6 +258,25 @@ end
 local function build_member_id(
     member
 )
+    -- Positioned binding IDs use a separate, deterministic vocabulary.
+    -- Do not assign collision suffixes based on discovery/filter order.
+    -- Legacy line-only and non-binding observations retain their IDs.
+    if member.is_binding == true and type(member.source_start_column) == "number" then
+        return table.concat({
+            "member", "binding", "v2",
+            tostring(member.scope_depth or 0),
+            tostring(member.scope_start_line or ""),
+            tostring(member.scope_start_column or ""),
+            tostring(member.scope_end_line or ""),
+            tostring(member.scope_end_column or ""),
+            tostring(member.line or ""),
+            tostring(member.source_start_column),
+            tostring(member.source_end_line or ""),
+            tostring(member.source_end_column or ""),
+            tostring(member.kind or ""),
+            tostring(member.name or ""),
+        }, ":")
+    end
     return table.concat({
         "member",
         tostring(
@@ -409,6 +439,18 @@ function M.add(members, seen, name, kind, source_range, state, metadata)
         tostring(scope_depth or 0),
         name,
     }, "|")
+
+    if state.member_is_binding == true and type(source_start_column) == "number" then
+        seen_key = table.concat({
+            "binding", tostring(line or ""), tostring(source_start_column),
+            tostring(source_end_line or ""), tostring(source_end_column or ""),
+            tostring(scope_depth), tostring(scope_range and scope_range.start_line or ""),
+            tostring(scope_range and scope_range.start_column or ""),
+            tostring(scope_range and scope_range.end_line or ""),
+            tostring(scope_range and scope_range.end_column or ""),
+            tostring(kind or ""), name,
+        }, "|")
+    end
 
     if seen[seen_key] then
         return

@@ -3242,19 +3242,19 @@ local function shadow_candidate_for_frame(
             and (
                 possible.line == nil
                 or member.line == nil
-                or possible.line
-                    <= member.line
+                or possible.line < member.line
+                or (possible.line == member.line
+                    and (possible.source_start_column == nil
+                        or member.source_start_column == nil
+                        or possible.source_start_column <= member.source_start_column))
             )
             -- Shadow provenance is evaluated at the new declaration,
             -- not at the HUD cursor. Keep expired source records, but
             -- do not use them as candidates outside explicit visibility.
             and (
                 member.line == nil
-                or possible.visibility_start_line == nil
-                or possible.visibility_end_line == nil
-                or (
-                    member.line >= possible.visibility_start_line
-                    and member.line <= possible.visibility_end_line
+                or scope_member_model.binding_visible_at(
+                    possible, member.line, member.source_start_column
                 )
             )
             and (

@@ -16,6 +16,41 @@ local function run()
         local ok, err = registry.register(adapter)
         assert(ok, tostring(err))
     end
+    -- Generic identity control, independent of adapter grammar:
+    -- same range deduplicates, distinct columns remain distinct, and
+    -- independently discovered subsets produce the same canonical IDs.
+    local records, seen = {}, {}
+    local state = {
+        member_is_binding = true, scope_depth = 1,
+        scope_range = { start_line = 1, start_column = 0, end_line = 5, end_column = 0 },
+    }
+    local left = { start_line = 2, start_column = 3, end_line = 2, end_column = 8 }
+    local right = { start_line = 2, start_column = 13, end_line = 2, end_column = 18 }
+    model.add(records, seen, "same", "variable", left, state, {})
+    model.add(records, seen, "same", "variable", right, state, {})
+    model.add(records, seen, "same", "variable", left, state, {})
+    assert(#records == 2 and records[1].id ~= records[2].id,
+        "generic positioned binding identity collision")
+    local subset = {}
+    model.add(subset, {}, "same", "variable", right, state, {})
+    assert(subset[1].id == records[2].id, "identity depends on discovery order")
+    local index = model.index_bindings(records)
+    assert(model.resolve_binding_at(index, "same", 2, 3) == records[1].id
+        and model.resolve_binding_at(index, "same", 2, 13) == records[2].id,
+        "generic same-line source order")
+    local legacy = {}
+    model.add(legacy, {}, "same", "variable", 2, state, {})
+    assert(legacy[1].id == "member:1:5:2:variable:same",
+        "legacy line-only ID drift")
+    local summaries, summary_seen = {}, {}
+    local nonbinding = vim.deepcopy(state)
+    nonbinding.member_is_binding = false
+    model.add(summaries, summary_seen, "same", "variable", left, nonbinding, {})
+    model.add(summaries, summary_seen, "same", "variable", right, nonbinding, {})
+    assert(#summaries == 1 and summaries[1].id == legacy[1].id,
+        "non-binding summary compatibility drift")
+    print("PASS generic positioned binding identities, deduplication and legacy compatibility")
+
     local defects = {}
     local function expect(ok, message)
         if not ok then
@@ -96,6 +131,10 @@ local function run()
                     language .. ": wrong shadow target #" .. i)
                 assert(vim.deep_equal(m.visibility_source_range, loops[i]),
                     language .. ": exact lifetime drift #" .. i)
+                if i == 3 then
+                    assert(m.visibility_source_range == nil,
+                        language .. ": ordinary block gained structural lifetime")
+                end
                 expected_ids[i + 1] = m.id
             end
         end
