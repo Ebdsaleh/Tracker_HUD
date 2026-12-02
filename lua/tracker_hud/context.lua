@@ -1228,7 +1228,8 @@ local function attach_context_sections(
                 root_node,
                 adapter.name,
                 context.cursor
-                    and context.cursor.line
+                    and context.cursor.line,
+                context.all_scope_members
             )
     end
 
