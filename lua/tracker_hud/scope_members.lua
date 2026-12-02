@@ -1026,6 +1026,8 @@ local function with_member_owner_scope(
         )
         and member.mutability.binding
             ~= nil
+    result.member_binding_identity = result.member_is_binding
+        and member.binding_identity or nil
 
     local excluded =
         member

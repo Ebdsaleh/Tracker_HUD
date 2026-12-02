@@ -426,6 +426,17 @@ function M.validate_member_spec(member_spec)
         return false, err
     end
 
+    if member_spec.binding_identity ~= nil then
+        if member_spec.binding_identity ~= "source_position" then
+            return false, "member.binding_identity is invalid"
+        end
+        if not core.is_table(member_spec.mutability)
+            or member_spec.mutability.binding == nil
+        then
+            return false, "member.binding_identity requires a binding"
+        end
+    end
+
     if member_spec.visibility ~= nil then
         if not core.is_table(
             member_spec.visibility

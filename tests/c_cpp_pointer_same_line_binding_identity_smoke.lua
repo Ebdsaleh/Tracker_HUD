@@ -21,7 +21,8 @@ local function run()
     -- independently discovered subsets produce the same canonical IDs.
     local records, seen = {}, {}
     local state = {
-        member_is_binding = true, scope_depth = 1,
+        member_is_binding = true, member_binding_identity = "source_position",
+        scope_depth = 1,
         scope_range = { start_line = 1, start_column = 0, end_line = 5, end_column = 0 },
     }
     local left = { start_line = 2, start_column = 3, end_line = 2, end_column = 8 }
@@ -42,6 +43,44 @@ local function run()
     model.add(legacy, {}, "same", "variable", 2, state, {})
     assert(legacy[1].id == "member:1:5:2:variable:same",
         "legacy line-only ID drift")
+    local logical, logical_seen = {}, {}
+    local default_state = vim.deepcopy(state)
+    default_state.member_binding_identity = nil
+    model.add(logical, logical_seen, "same", "variable", left, default_state, {})
+    model.add(logical, logical_seen, "same", "variable", right, default_state, {})
+    assert(#logical == 1 and logical[1].id == legacy[1].id
+        and logical[1].source_start_column == 3 and logical[1].is_binding,
+        "default logical binding compatibility drift")
+
+    local schema = require("tracker_hud.adapters.scope_member_schema")
+    local contract = require("tracker_hud.constructs.contract")
+    local role = schema.named("probe", "name", "variable",
+        { binding_mutability = "unknown", binding_identity = "source_position" })
+    assert(role.member.binding_identity == "source_position"
+        and contract.validate_member_spec(role.member), "positioned identity schema contract")
+    for _, bad in ipairs({ true, "unknown", {} }) do
+        local invalid = vim.deepcopy(role.member)
+        invalid.binding_identity = bad
+        assert(not contract.validate_member_spec(invalid), "invalid binding identity accepted")
+    end
+    local invalid = vim.deepcopy(role.member)
+    invalid.mutability = nil
+    assert(not contract.validate_member_spec(invalid), "nonbinding identity opt-in accepted")
+    local default_role = schema.rule("probe", "variable", { binding_mutability = "conditional" })
+    assert(default_role.member.binding_identity == nil
+        and contract.validate_member_spec(default_role.member), "default role contract")
+    for language, adapter in pairs(adapters) do
+        local count = 0
+        for _, spec in ipairs(adapter.scope_members.symbols) do
+            if spec.syntax.node_type == "init_declarator" and spec.member.kind == "variable" then
+                assert(spec.member.binding_identity == "source_position",
+                    language .. ": missing initialized variable identity opt-in")
+                count = count + 1
+            end
+        end
+        assert(count == 2, language .. ": initialized variable role count")
+    end
+    print("PASS explicit source-position identity policy and default logical binding compatibility")
     local summaries, summary_seen = {}, {}
     local nonbinding = vim.deepcopy(state)
     nonbinding.member_is_binding = false

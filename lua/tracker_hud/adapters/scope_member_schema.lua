@@ -101,6 +101,10 @@ function M.rule(
         }
     end
 
+    if opts.binding_identity ~= nil then
+        member.binding_identity = opts.binding_identity
+    end
+
     if opts.visibility_range ~= nil then
         member.visibility = {
             range =
@@ -171,6 +175,8 @@ function M.named(
                 opts.annotation_scope,
             binding_mutability =
                 opts.binding_mutability,
+            binding_identity =
+                opts.binding_identity,
             visibility_range =
                 opts.visibility_range,
             value =

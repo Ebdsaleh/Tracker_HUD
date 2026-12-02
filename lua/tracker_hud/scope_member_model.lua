@@ -260,8 +260,10 @@ local function build_member_id(
 )
     -- Positioned binding IDs use a separate, deterministic vocabulary.
     -- Do not assign collision suffixes based on discovery/filter order.
-    -- Legacy line-only and non-binding observations retain their IDs.
-    if member.is_binding == true and type(member.source_start_column) == "number" then
+    -- Only adapter roles that explicitly distinguish positioned declarations
+    -- opt in. Other roles may represent multiple source sites of one binding.
+    if member.is_binding == true and member.binding_identity == "source_position"
+        and type(member.source_start_column) == "number" then
         return table.concat({
             "member", "binding", "v2",
             tostring(member.scope_depth or 0),
@@ -440,7 +442,8 @@ function M.add(members, seen, name, kind, source_range, state, metadata)
         name,
     }, "|")
 
-    if state.member_is_binding == true and type(source_start_column) == "number" then
+    if state.member_is_binding == true and state.member_binding_identity == "source_position"
+        and type(source_start_column) == "number" then
         seen_key = table.concat({
             "binding", tostring(line or ""), tostring(source_start_column),
             tostring(source_end_line or ""), tostring(source_end_column or ""),
@@ -476,6 +479,8 @@ function M.add(members, seen, name, kind, source_range, state, metadata)
         is_binding =
             state.member_is_binding
             == true,
+        binding_identity = state.member_is_binding == true
+            and state.member_binding_identity or nil,
 
         structural_depth = structural_depth,
         structural_path =

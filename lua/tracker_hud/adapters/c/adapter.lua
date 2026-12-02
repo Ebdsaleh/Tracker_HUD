@@ -527,6 +527,7 @@ M.scope_members = {
                     "for initialized variable",
                 binding_mutability =
                     "unknown",
+                binding_identity = "source_position",
                 fallback_node_type =
                     "identifier",
                 constraints = {
@@ -552,6 +553,7 @@ M.scope_members = {
                     "initialized variable",
                 binding_mutability =
                     "unknown",
+                binding_identity = "source_position",
                 fallback_node_type =
                     "identifier",
                 exclusions = {
