@@ -91,58 +91,53 @@ local function declarator_identifier_text(bufnr, node)
     return nil
 end
 
-local function initializer_binding(bufnr, node)
-    local current = node and node:parent() or nil
-
-    while current do
-        local node_type = current:type()
-
-        if node_type == "init_declarator" then
-            local declarator =
-                ts_utils.get_child_by_field_name(current, "declarator")
-            return declarator_identifier_text(bufnr, declarator)
-        end
-
-        -- Do not walk out of the declaration/expression that owns the memory
-        -- operation. Direct assignment-owned producers are handled separately;
-        -- broader pointer propagation remains outside this source-fact layer.
-        if node_type == "declaration"
-            or node_type == "expression_statement"
-            or node_type == "return_statement"
-        then
-            return nil
-        end
-
-        current = current:parent()
+local function same_node(left, right)
+    if not left or not right or left:type() ~= right:type() then
+        return false
     end
+    local l = ts_utils.get_node_range_fields(left)
+    local r = ts_utils.get_node_range_fields(right)
+    return l.start_line == r.start_line
+        and l.start_column == r.start_column
+        and l.end_line == r.end_line
+        and l.end_column == r.end_column
+end
 
-    return nil
+local function initializer_binding(bufnr, node)
+    local parent = node and node:parent() or nil
+    if not parent or parent:type() ~= "init_declarator"
+        or not same_node(node, ts_utils.get_child_by_field_name(parent, "value"))
+    then
+        return nil
+    end
+    -- Only the immediate initializer value is direct producer evidence.
+    -- Nested calls, conditionals and other expression wrappers do not prove
+    -- which value reaches the declaration. Transparency needs its own policy.
+    return declarator_identifier_text(bufnr,
+        ts_utils.get_child_by_field_name(parent, "declarator"))
+end
+
+local function direct_assignment(node)
+    if not node or node:type() ~= "assignment_expression" then
+        return false
+    end
+    for child in node:iter_children() do
+        if not child:named() and child:type() == "=" then
+            return true
+        end
+    end
+    return false
 end
 
 local function assignment_binding(bufnr, node)
     local assignment = node and node:parent() or nil
-    if not assignment or assignment:type() ~= "assignment_expression" then
-        return nil
-    end
-
-    local right = ts_utils.get_child_by_field_name(assignment, "right")
-    if not right then
-        return nil
-    end
-
-    local node_range = ts_utils.get_node_range_fields(node)
-    local right_range = ts_utils.get_node_range_fields(right)
-    if node:type() ~= right:type()
-        or node_range.start_line ~= right_range.start_line
-        or node_range.start_column ~= right_range.start_column
-        or node_range.end_line ~= right_range.end_line
-        or node_range.end_column ~= right_range.end_column
+    if not direct_assignment(assignment)
+        or not same_node(node, ts_utils.get_child_by_field_name(assignment, "right"))
     then
         return nil
     end
-
-    local left = ts_utils.get_child_by_field_name(assignment, "left")
-    return direct_identifier_text(bufnr, left)
+    return direct_identifier_text(bufnr,
+        ts_utils.get_child_by_field_name(assignment, "left"))
 end
 
 local function direct_pointer_binding(bufnr, node)
@@ -778,6 +773,9 @@ end
 
 function M.collect(bufnr, root_node, language, cursor_line)
     local facts = {}
+    -- Internal source-order entries include nonproducing binding barriers.
+    -- They are not heap facts and must never be returned to HUD consumers.
+    local entries = {}
 
     if not root_node or (language ~= "c" and language ~= "cpp") then
         return facts
@@ -790,6 +788,32 @@ function M.collect(bufnr, root_node, language, cursor_line)
     end
     visible_line = math.floor(visible_line)
 
+    local function append_entry(entry)
+        entries[#entries + 1] = { record = entry, ordinal = #entries + 1 }
+    end
+
+    local function append_barrier(node, binding, scope, origin, after)
+        if not binding then
+            return
+        end
+        local range = ts_utils.get_node_range_fields(node)
+        local line = after and range.end_line or range.start_line
+        local column = after and range.end_column or range.start_column
+        if not line or line > visible_line then
+            return
+        end
+        append_entry({
+            source_line = line,
+            source_column = column,
+            metadata = {
+                pointer_binding = binding,
+                pointer_scope_id = pointer_scope_id(node),
+                pointer_binding_origin = origin,
+                pointer_binding_scope = scope,
+            },
+        })
+    end
+
     local function visit(node)
         local row = node:start()
         -- Tree-sitter rows are zero-based; an expression is discoverable on
@@ -798,30 +822,76 @@ function M.collect(bufnr, root_node, language, cursor_line)
             return
         end
 
+        local node_type = node:type()
+        local parent = node:parent()
+        if parent and parent:type() == "declaration" then
+            local declarator = node
+            if node_type == "init_declarator" then
+                declarator = ts_utils.get_child_by_field_name(node, "declarator")
+            elseif node_type ~= "identifier" and not declarator_wrappers[node_type] then
+                declarator = nil
+            end
+            local binding = declarator_identifier_text(bufnr, declarator)
+            if binding then
+                append_barrier(declarator, binding, declaration_binding_scope(node),
+                    "declaration", false)
+            end
+        end
+
         local fact = inspect_node(bufnr, node, language)
         if fact then
             table.insert(facts, fact)
+            append_entry(fact)
         end
 
+        local direct_producer = false
         for child in node:iter_children() do
-            visit(child)
+            local child_fact = visit(child)
+            if child_fact and child_fact.metadata.pointer_binding_origin == "assignment" then
+                direct_producer = true
+            end
         end
+
+        -- A direct write without a recognized producer blocks stale lineage.
+        -- Insert after the RHS so its source observations can see prior evidence.
+        -- A recognized direct producer already supplies the replacement entry.
+        if node_type == "assignment_expression" and not direct_producer then
+            local binding = direct_identifier_text(bufnr,
+                ts_utils.get_child_by_field_name(node, "left"))
+            local right = ts_utils.get_child_by_field_name(node, "right")
+            if binding and right then
+                append_barrier(node, binding,
+                    assignment_declaration_scope(bufnr, right, binding)
+                        or pointer_lexical_scope_range(node),
+                    "assignment", true)
+            end
+        end
+        return fact
     end
 
     visit(root_node)
-    table.sort(facts, function(a, b)
-        if a.source_line ~= b.source_line then
-            return a.source_line < b.source_line
+    table.sort(entries, function(a, b)
+        local left, right = a.record, b.record
+        if left.source_line ~= right.source_line then
+            return left.source_line < right.source_line
         end
-        return (a.source_column or 0) < (b.source_column or 0)
+        if (left.source_column or 0) ~= (right.source_column or 0) then
+            return (left.source_column or 0) < (right.source_column or 0)
+        end
+        return a.ordinal < b.ordinal
     end)
+    facts = {}
 
     -- Record only direct source-order identity lineage. This intentionally
     -- does not model aliases, path execution, allocation success, liveness,
     -- ownership, release success or leaks.
     local direct_producers = {}
 
-    for _, fact in ipairs(facts) do
+    for _, entry in ipairs(entries) do
+        local fact = entry.record
+        if fact.id then
+            facts[#facts + 1] = fact
+        end
         local metadata = fact.metadata or {}
         local pointer_scope = metadata.pointer_scope_id
             or "translation_unit"
@@ -843,7 +913,9 @@ function M.collect(bufnr, root_node, language, cursor_line)
                     pointer_target,
                     fact
                 )
-            if predecessor then
+            -- A visible barrier stops the search; never skip it to an older
+            -- same-spelling producer or publish a synthetic predecessor ID.
+            if predecessor and predecessor.id then
                 metadata.pointer_predecessor_id = predecessor.id
                 metadata.pointer_predecessor_relation =
                     "direct_source_identity"
@@ -854,7 +926,8 @@ function M.collect(bufnr, root_node, language, cursor_line)
         if pointer_binding then
             -- Assignment-owned producers replace the currently visible
             -- binding rather than creating a new lexical declaration. Carry
-            -- that binding's source scope forward when direct evidence exists.
+            -- the nearest visible declaration/write scope, even when the
+            -- previous entry is a nonproducing barrier rather than a fact.
             if metadata.pointer_binding_origin == "assignment" then
                 local previous =
                     visible_predecessor(
