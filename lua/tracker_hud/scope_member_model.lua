@@ -100,6 +100,87 @@ local function copy_lexical_path(path)
     return result
 end
 
+-- Immutable source binding evidence indexed by exact, case-sensitive name.
+-- A consumer must supply records from the same configured source snapshot.
+function M.index_bindings(members)
+    local index = {}
+    if type(members) ~= "table" then
+        return index
+    end
+    for _, member in ipairs(members) do
+        if type(member) == "table" and member.is_binding == true
+            and core.is_non_empty_string(member.name)
+            and core.is_non_empty_string(member.id)
+            and member.owner_scope_redirected ~= true
+            and not M.is_annotation_owned(member)
+        then
+            local bucket = index[member.name] or {}
+            index[member.name] = bucket
+            bucket[#bucket + 1] = member
+        end
+    end
+    return index
+end
+
+local function before(line, column, other_line, other_column)
+    return line < other_line or (line == other_line and column < other_column)
+end
+
+local function in_range(line, column, start_line, start_column, end_line, end_column)
+    return type(start_line) == "number" and type(start_column) == "number"
+        and type(end_line) == "number" and type(end_column) == "number"
+        and not before(line, column, start_line, start_column)
+        and before(line, column, end_line, end_column)
+end
+
+-- Resolve a declaration by exact source range, or a use by lexical
+-- containment, explicit lifetime, and source order. Do not perform language
+-- name lookup, type inference or invent a binding absent from the snapshot.
+-- Equal-rank competing records are unresolved, independent of input order.
+function M.resolve_binding_at(index, name, line, column, declaration)
+    if type(index) ~= "table" or type(line) ~= "number" or type(column) ~= "number"
+        or not core.is_non_empty_string(name)
+    then
+        return nil
+    end
+    local best, ambiguous
+    for _, member in ipairs(index[name] or {}) do
+        local start = member.source_start_line
+        local col = member.source_start_column
+        local depth = member.scope_depth
+        local eligible = type(start) == "number" and type(col) == "number"
+            and type(depth) == "number" and not before(line, column, start, col)
+            and in_range(line, column, member.scope_start_line, member.scope_start_column,
+                member.scope_end_line, member.scope_end_column)
+        if eligible and (member.visibility_start_line ~= nil or member.visibility_end_line ~= nil) then
+            eligible = type(member.visibility_start_line) == "number"
+                and type(member.visibility_end_line) == "number"
+                and line >= member.visibility_start_line and line <= member.visibility_end_line
+        end
+        if eligible and declaration then
+            eligible = start == declaration.start_line and col == declaration.start_column
+                and member.source_end_line == declaration.end_line
+                and member.source_end_column == declaration.end_column
+        end
+        if eligible then
+            if not best or depth > best.scope_depth
+                or (depth == best.scope_depth and before(best.source_start_line,
+                    best.source_start_column, start, col))
+            then
+                best, ambiguous = member, false
+            elseif depth == best.scope_depth and start == best.source_start_line
+                and col == best.source_start_column and member ~= best
+            then
+                ambiguous = true
+            end
+        end
+    end
+    if best and not ambiguous then
+        return best.id
+    end
+    return nil
+end
+
 function M.get_kind_label(kind)
     if not core.is_non_empty_string(kind) then
         return nil

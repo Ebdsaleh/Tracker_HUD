@@ -8,6 +8,7 @@
 -- Never infer leaks here. That requires alias, escape, path and RAII analysis.
 
 local ts_utils = require("tracker_hud.treesitter_utils")
+local member_model = require("tracker_hud.scope_member_model")
 
 local M = {}
 
@@ -54,7 +55,7 @@ local function direct_identifier_text(bufnr, node)
         return nil
     end
 
-    return ts_utils.get_node_text(node, bufnr)
+    return ts_utils.get_node_text(node, bufnr), node
 end
 
 local function declarator_identifier_text(bufnr, node)
@@ -794,7 +795,9 @@ local function inspect_node(bufnr, node, language)
     return nil
 end
 
-function M.collect(bufnr, root_node, language, cursor_line)
+-- Optional source_members is an all-source, same-buffer/configuration snapshot.
+-- Enrichment is additive; the standalone collector retains its legacy facts.
+function M.collect(bufnr, root_node, language, cursor_line, source_members)
     local facts = {}
     -- Internal source-order entries include nonproducing binding barriers.
     -- They are not heap facts and must never be returned to HUD consumers.
@@ -810,12 +813,47 @@ function M.collect(bufnr, root_node, language, cursor_line)
         return facts
     end
     visible_line = math.floor(visible_line)
+    local binding_index = type(source_members) == "table"
+        and member_model.index_bindings(source_members) or nil
+
+    local function binding_id(name, node, declaration)
+        if not binding_index or not name or not node then
+            return nil
+        end
+        local range = ts_utils.get_node_range_fields(node)
+        return member_model.resolve_binding_at(binding_index, name,
+            range.start_line, range.start_column, declaration and range or nil)
+    end
+
+    local function attach_identity(fact, node)
+        if not binding_index then
+            return
+        end
+        local metadata = fact.metadata
+        if metadata.pointer_binding then
+            local parent = producer_value_root(node):parent()
+            local declaration = metadata.pointer_binding_origin == "declaration"
+            local position = declaration and parent
+                or ts_utils.get_child_by_field_name(parent, "left")
+            metadata.pointer_binding_member_id =
+                binding_id(metadata.pointer_binding, position, declaration)
+        end
+        if metadata.pointer_target then
+            local _, target
+            if node:type() == "delete_expression" then
+                _, target = delete_target(bufnr, node)
+            else
+                _, target = direct_call_first_argument(bufnr, node)
+            end
+            metadata.pointer_target_member_id = binding_id(metadata.pointer_target, target)
+        end
+    end
 
     local function append_entry(entry)
         entries[#entries + 1] = { record = entry, ordinal = #entries + 1 }
     end
 
-    local function append_barrier(node, binding, scope, origin, after)
+    local function append_barrier(node, binding, scope, origin, after, declaration_node)
         if not binding then
             return
         end
@@ -833,6 +871,10 @@ function M.collect(bufnr, root_node, language, cursor_line)
                 pointer_scope_id = pointer_scope_id(node),
                 pointer_binding_origin = origin,
                 pointer_binding_scope = scope,
+                pointer_binding_member_id = binding_id(binding,
+                    origin == "declaration" and declaration_node
+                        or ts_utils.get_child_by_field_name(node, "left"),
+                    origin == "declaration"),
             },
         })
     end
@@ -857,12 +899,13 @@ function M.collect(bufnr, root_node, language, cursor_line)
             local binding = declarator_identifier_text(bufnr, declarator)
             if binding then
                 append_barrier(declarator, binding, declaration_binding_scope(node),
-                    "declaration", false)
+                    "declaration", false, node)
             end
         end
 
         local fact = inspect_node(bufnr, node, language)
         if fact then
+            attach_identity(fact, node)
             table.insert(facts, fact)
             append_entry(fact)
         end
@@ -949,6 +992,14 @@ function M.collect(bufnr, root_node, language, cursor_line)
                     pointer_target,
                     fact
                 )
+            -- A missing or conflicting canonical identity on the nearest
+            -- visible entry is negative evidence, not permission to guess an
+            -- outer same-spelling binding (e.g. an unrepresented declaration).
+            if predecessor and metadata.pointer_target_member_id
+                ~= predecessor.metadata.pointer_binding_member_id
+            then
+                metadata.pointer_target_member_id = nil
+            end
             -- A visible barrier stops the search; never skip it to an older
             -- same-spelling producer or publish a synthetic predecessor ID.
             if predecessor and predecessor.id then
@@ -972,6 +1023,11 @@ function M.collect(bufnr, root_node, language, cursor_line)
                         fact
                     )
                 if previous then
+                    if metadata.pointer_binding_member_id
+                        ~= previous.metadata.pointer_binding_member_id
+                    then
+                        metadata.pointer_binding_member_id = nil
+                    end
                     metadata.pointer_binding_scope =
                         (previous.metadata or {}).pointer_binding_scope
                 end

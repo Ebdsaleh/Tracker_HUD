@@ -149,7 +149,33 @@ local function run()
             end
             assert(vim.deep_equal(prefix, visible), language .. ": cursor prefix drift @" .. cursor)
         end
+        -- Evidence is optional, order-independent, and not allowed to fall
+        -- back to an unrelated outer binding when an inner record is absent.
+        assert(vim.deep_equal(observations.collect(buffer, root, language, #lines, {}), standalone),
+            language .. ": empty evidence changed legacy facts")
+        local reversed, incomplete = {}, {}
+        for i = #source, 1, -1 do
+            reversed[#reversed + 1] = source[i]
+            if source[i].id ~= by_line[6].id then
+                incomplete[#incomplete + 1] = source[i]
+            end
+        end
+        assert(vim.deep_equal(observations.collect(buffer, root, language, #lines, reversed), all),
+            language .. ": evidence order changed identity")
+        local missing = observations.collect(buffer, root, language, #lines, incomplete)
+        for i, record in ipairs(expected) do
+            local metadata = missing[i].metadata
+            if record.binding == 6 or record.target == 6 then
+                assert(metadata.pointer_binding_member_id == nil
+                    and metadata.pointer_target_member_id == nil,
+                    language .. ": incomplete evidence invented outer binding @" .. record.line)
+            else
+                assert(vim.deep_equal(missing[i], all[i]),
+                    language .. ": unrelated incomplete evidence drift @" .. record.line)
+            end
+        end
         assert(vim.deep_equal(source, snapshot), language .. ": shared evidence mutated")
+        print("PASS " .. language .. " optional, reordered and incomplete pointer identity evidence")
         vim.api.nvim_buf_delete(buffer, { force = true })
     end
     assert(#defects == 0, "pointer Scope Member identity mismatches=" .. #defects
