@@ -106,7 +106,28 @@ local function run()
             assert(phase and phase.count == #workload and phase.total_ms >= 0,
                 language .. ": missing profile phase " .. name)
         end
+        local prefix = "context.source_memory.c_family."
+        for _, name in ipairs({ "binding_index", "discover", "sort", "reduce" }) do
+            local phase = snapshot.phases[prefix .. name]
+            assert(phase and phase.count == 7 and phase.total_ms >= 0,
+                language .. ": missing C-family phase " .. name)
+        end
         local counters = snapshot.counters
+        local expected_work = {
+            entries = 195, facts = 195, barriers = 0,
+            identity_requests = 195, identity_resolved = 195,
+            predecessor_queries = 195, predecessor_candidates = 97,
+            canonical_agreements = 97, canonical_conflicts = 0,
+        }
+        for name, total in pairs(expected_work) do
+            local work = counters[prefix .. name]
+            assert(work and work.count == 7 and work.total == total,
+                language .. ": profile work " .. name .. " expected=" .. total
+                    .. " actual=" .. tostring(work and work.total))
+        end
+        local visited = counters[prefix .. "nodes_visited"]
+        assert(visited and visited.count == 7 and visited.total > 195,
+            language .. ": missing source node work")
         local hits = counters["context.scope_members.cross_refresh_reuse_applied"]
         local misses = counters["context.scope_members.cross_refresh_reuse_miss"]
         assert(hits and hits.total == 4 and misses and misses.total == 3,

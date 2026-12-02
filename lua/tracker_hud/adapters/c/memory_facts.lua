@@ -333,13 +333,15 @@ local function scope_contains_position(scope, line, column)
     )
 end
 
-local function visible_predecessor(scoped_producers, name, fact)
+local function visible_predecessor(scoped_producers, name, fact, work)
+    if work then work.predecessor_queries = work.predecessor_queries + 1 end
     local producers = scoped_producers[name]
     if not producers then
         return nil
     end
 
     for index = #producers, 1, -1 do
+        if work then work.predecessor_candidates = work.predecessor_candidates + 1 end
         local candidate = producers[index]
         local candidate_metadata = candidate.metadata or {}
         if scope_contains_position(
@@ -797,7 +799,7 @@ end
 
 -- Optional source_members is an all-source, same-buffer/configuration snapshot.
 -- Enrichment is additive; the standalone collector retains its legacy facts.
-function M.collect(bufnr, root_node, language, cursor_line, source_members)
+function M.collect(bufnr, root_node, language, cursor_line, source_members, opts)
     local facts = {}
     -- Internal source-order entries include nonproducing binding barriers.
     -- They are not heap facts and must never be returned to HUD consumers.
@@ -813,16 +815,44 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members)
         return facts
     end
     visible_line = math.floor(visible_line)
+    -- Optional observational callbacks use the existing context profiler
+    -- contract. No clocks, counters or fact metadata are required by callers.
+    opts = type(opts) == "table" and opts or nil
+    local prefix = opts and opts.profile_prefix or "context.source_memory.c_family"
+    local begin_phase = opts and opts.profile_begin
+    local end_phase = opts and opts.profile_end
+    local counter = opts and opts.profile_counter
+    local work = type(counter) == "function" and {
+        nodes_visited = 0, entries = 0, facts = 0, barriers = 0,
+        identity_requests = 0, identity_resolved = 0,
+        predecessor_queries = 0, predecessor_candidates = 0,
+        canonical_agreements = 0, canonical_conflicts = 0,
+    } or nil
+    local function start(name)
+        if type(begin_phase) == "function" then
+            return begin_phase(prefix .. "." .. name)
+        end
+    end
+    local function finish(name, started)
+        if type(end_phase) == "function" then
+            end_phase(prefix .. "." .. name, started)
+        end
+    end
+    local phase = start("binding_index")
     local binding_index = type(source_members) == "table"
         and member_model.index_bindings(source_members) or nil
+    finish("binding_index", phase)
 
     local function binding_id(name, node, declaration)
         if not binding_index or not name or not node then
             return nil
         end
         local range = ts_utils.get_node_range_fields(node)
-        return member_model.resolve_binding_at(binding_index, name,
+        if work then work.identity_requests = work.identity_requests + 1 end
+        local id = member_model.resolve_binding_at(binding_index, name,
             range.start_line, range.start_column, declaration and range or nil)
+        if work and id then work.identity_resolved = work.identity_resolved + 1 end
+        return id
     end
 
     local function attach_identity(fact, node)
@@ -851,6 +881,11 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members)
 
     local function append_entry(entry)
         entries[#entries + 1] = { record = entry, ordinal = #entries + 1 }
+        if work then
+            work.entries = work.entries + 1
+            if entry.id then work.facts = work.facts + 1
+            else work.barriers = work.barriers + 1 end
+        end
     end
 
     local function append_barrier(node, binding, scope, origin, after, declaration_node)
@@ -887,6 +922,7 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members)
             return
         end
 
+        if work then work.nodes_visited = work.nodes_visited + 1 end
         local node_type = node:type()
         local parent = node:parent()
         if parent and parent:type() == "declaration" then
@@ -948,7 +984,10 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members)
         return fact or grouped_fact
     end
 
+    phase = start("discover")
     visit(root_node)
+    finish("discover", phase)
+    phase = start("sort")
     table.sort(entries, function(a, b)
         local left, right = a.record, b.record
         if left.source_line ~= right.source_line then
@@ -959,7 +998,9 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members)
         end
         return a.ordinal < b.ordinal
     end)
+    finish("sort", phase)
     facts = {}
+    phase = start("reduce")
 
     -- Record only direct source-order identity lineage. This intentionally
     -- does not model aliases, path execution, allocation success, liveness,
@@ -990,8 +1031,18 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members)
                 visible_predecessor(
                     scoped_producers,
                     pointer_target,
-                    fact
+                    fact,
+                    work
                 )
+            if work and predecessor then
+                local target_id = metadata.pointer_target_member_id
+                local prior_id = predecessor.metadata.pointer_binding_member_id
+                if target_id and target_id == prior_id then
+                    work.canonical_agreements = work.canonical_agreements + 1
+                elseif target_id ~= prior_id then
+                    work.canonical_conflicts = work.canonical_conflicts + 1
+                end
+            end
             -- A missing or conflicting canonical identity on the nearest
             -- visible entry is negative evidence, not permission to guess an
             -- outer same-spelling binding (e.g. an unrepresented declaration).
@@ -1020,9 +1071,19 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members)
                     visible_predecessor(
                         scoped_producers,
                         pointer_binding,
-                        fact
+                        fact,
+                        work
                     )
                 if previous then
+                    if work then
+                        local binding_id = metadata.pointer_binding_member_id
+                        local prior_id = previous.metadata.pointer_binding_member_id
+                        if binding_id and binding_id == prior_id then
+                            work.canonical_agreements = work.canonical_agreements + 1
+                        elseif binding_id ~= prior_id then
+                            work.canonical_conflicts = work.canonical_conflicts + 1
+                        end
+                    end
                     if metadata.pointer_binding_member_id
                         ~= previous.metadata.pointer_binding_member_id
                     then
@@ -1042,6 +1103,12 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members)
         end
     end
 
+    finish("reduce", phase)
+    if work then
+        for name, value in pairs(work) do
+            counter(prefix .. "." .. name, value)
+        end
+    end
     return facts
 end
 

@@ -1229,7 +1229,10 @@ local function attach_context_sections(
                 adapter.name,
                 context.cursor
                     and context.cursor.line,
-                context.all_scope_members
+                context.all_scope_members,
+                profile_token and nested_profile_options(
+                    profile_token, "context.source_memory.c_family"
+                ) or nil
             )
     end
 
