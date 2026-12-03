@@ -10,6 +10,7 @@
 local ts_utils = require("tracker_hud.treesitter_utils")
 local member_model = require("tracker_hud.scope_member_model")
 local source_history = require("tracker_hud.source_order_history")
+local discovery_frontier = require("tracker_hud.source_discovery_frontier")
 
 local M = {}
 
@@ -765,6 +766,13 @@ end
 
 -- Optional source_members is an all-source, same-buffer/configuration snapshot.
 -- Enrichment is additive; the standalone collector retains its legacy facts.
+-- Experimental opt-in, caller-owned discovery session. Source members must
+-- be immutable for the lifetime of the session. The ordinary context path
+-- remains unchanged until differential tests certify this boundary.
+function M.new_discovery_session()
+    return {}
+end
+
 function M.collect(bufnr, root_node, language, cursor_line, source_members, opts)
     local facts = {}
     -- Internal source-order entries include nonproducing binding barriers.
@@ -797,6 +805,30 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members, opts
         predecessor_expired_pruned = 0,
         canonical_agreements = 0, canonical_conflicts = 0,
     } or nil
+    -- Retain the exact root (and thus its tree), not bare node IDs that
+    -- might be recycled. A changed source/evidence identity starts afresh.
+    -- Backward calls use the ordinary collector without shrinking coverage.
+    local session = opts and opts.discovery_session
+    local frontier, tick
+    if type(session) == "table" and type(bufnr) == "number" and bufnr > 0 then
+        local ok
+        ok, tick = pcall(vim.api.nvim_buf_get_changedtick, bufnr)
+        if ok and type(tick) == "number" then
+            local same = session.bufnr == bufnr and session.tick == tick
+                and session.language == language and session.root == root_node
+                and session.source_members == source_members
+            local previous = same and session.snapshot or nil
+            if not previous or visible_line >= previous.coverage then
+                frontier = discovery_frontier.begin(previous, vim.deepcopy)
+                if work then
+                    work.discovery_subtree_hits = 0
+                    work.discovery_nodes_reused = 0
+                    work.discovery_entries_reused = 0
+                end
+            end
+        end
+    end
+
     local function start(name)
         if type(begin_phase) == "function" then
             return begin_phase(prefix .. "." .. name)
@@ -883,12 +915,35 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members, opts
         })
     end
 
-    local function visit(node)
+    local function visit(node, key, ancestor_complete)
         local row = node:start()
         -- Tree-sitter rows are zero-based; an expression is discoverable on
         -- its first line, including when it extends across subsequent lines.
         if row + 1 > visible_line then
             return
+        end
+
+        local complete, first, logical_nodes = false, nil, 1
+        if frontier then
+            local _, _, end_row = node:range()
+            -- Conservative: a half-open endpoint on the next line is not
+            -- considered covered until that line is requested. Revisit
+            -- spanning ancestors, including multiline assignment parents.
+            complete = end_row + 1 <= visible_line
+            first = #entries + 1
+            local reused = complete and discovery_frontier.replay(frontier, key, append_entry)
+            if reused then
+                if work then
+                    work.discovery_subtree_hits = work.discovery_subtree_hits + 1
+                    work.discovery_nodes_reused = work.discovery_nodes_reused + reused.nodes
+                    work.discovery_entries_reused = work.discovery_entries_reused + reused.last - reused.first + 1
+                end
+                if not ancestor_complete then
+                    discovery_frontier.remember(frontier, key, first, #entries,
+                        reused.nodes, reused.result)
+                end
+                return reused.result, reused.nodes
+            end
         end
 
         if work then work.nodes_visited = work.nodes_visited + 1 end
@@ -920,8 +975,15 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members, opts
         local grouped_child = parenthesized_child(node)
         local right = direct_assignment(node)
             and ts_utils.get_child_by_field_name(node, "right") or nil
+        local child_index = 0
         for child in node:iter_children() do
-            local child_fact = visit(child)
+            local child_key
+            if frontier then
+                child_index = child_index + 1
+                child_key = key .. "/" .. child_index
+            end
+            local child_fact, child_nodes = visit(child, child_key, ancestor_complete or complete)
+            if frontier then logical_nodes = logical_nodes + (child_nodes or 0) end
             if child_fact then
                 if same_node(child, grouped_child) then
                     grouped_fact = child_fact
@@ -950,11 +1012,24 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members, opts
         end
         -- Propagate only through a verified transparent wrapper. In particular
         -- an inner assignment does not become the outer assignment's producer.
-        return fact or grouped_fact
+        local result = fact or grouped_fact
+        if frontier and complete and not ancestor_complete then
+            -- Parents only consume presence and binding origin, never a
+            -- reduced fact. Keep this separate from mutable reduction state.
+            local propagation = result and {
+                metadata = { pointer_binding_origin = result.metadata.pointer_binding_origin },
+            } or nil
+            discovery_frontier.remember(frontier, key, first, #entries,
+                logical_nodes, propagation)
+        end
+        return result, logical_nodes
     end
 
     phase = start("discover")
-    visit(root_node)
+    visit(root_node, "root", false)
+    -- Snapshot the raw discovery order BEFORE sort/reduction can mutate it.
+    local next_discovery = frontier
+        and discovery_frontier.finish(frontier, visible_line, entries) or nil
     finish("discover", phase)
     phase = start("sort")
     table.sort(entries, function(a, b)
@@ -1079,6 +1154,11 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members, opts
         for name, value in pairs(work) do
             counter(prefix .. "." .. name, value)
         end
+    end
+    if next_discovery then
+        session.bufnr, session.tick, session.language = bufnr, tick, language
+        session.root, session.source_members = root_node, source_members
+        session.snapshot = next_discovery
     end
     return facts
 end
