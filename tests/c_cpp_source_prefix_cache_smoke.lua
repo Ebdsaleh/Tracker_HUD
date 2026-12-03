@@ -82,15 +82,49 @@ local function run()
             assert(not root:has_error(), language .. ": grammar ERROR")
             local direct = memory.collect(buf, root, language, line, ctx.all_scope_members)
             assert(vim.deep_equal(ctx.source_memory_facts, direct), language .. ": prefix parity @" .. line)
-            assert(#ctx.heap == #direct and #ctx.events == #direct, language .. ": projection count")
-            for i, fact in ipairs(direct) do
-                local m = fact.metadata
-                assert(m.ownership == "unknown" and m.live_pointer == "unknown"
-                    and m.leak_status == "not analyzed", language .. ": runtime inference")
-                assert(ctx.heap[i].metadata.pointer_predecessor_id == m.pointer_predecessor_id
-                    and ctx.events[i].metadata.pointer_predecessor_id == m.pointer_predecessor_id,
-                    language .. ": projection lineage")
+            local where = language .. " cursor=" .. line .. " cache=" .. expected
+            assert(#ctx.heap == #direct and #ctx.events == #direct, where .. ": projection count")
+            -- Heap and Events have independent presentation sorts. Same-line
+            -- observations can have equal labels/names but different columns
+            -- and lineage. Join by stable fact identity, not array position.
+            local function index_projection(records, label)
+                local index = {}
+                for _, record in ipairs(records) do
+                    assert(type(record.id) == "string" and not index[record.id],
+                        where .. ": duplicate/missing " .. label .. " identity")
+                    index[record.id] = record
+                end
+                return index
             end
+            local heap_by_id = index_projection(ctx.heap, "Heap")
+            local event_by_id = index_projection(ctx.events, "Events")
+            local direct_ids = {}
+            for _, fact in ipairs(direct) do
+                local m = fact.metadata
+                assert(type(fact.id) == "string" and not direct_ids[fact.id],
+                    where .. ": duplicate/missing direct identity")
+                direct_ids[fact.id] = true
+                assert(m.allocation_success == "unknown" and m.ownership == "unknown"
+                    and m.live_pointer == "unknown" and m.leak_status == "not analyzed",
+                    where .. ": runtime inference")
+                local heap_record = assert(heap_by_id[fact.id], where .. ": missing Heap " .. fact.id)
+                local event_record = assert(event_by_id["event:" .. fact.id],
+                    where .. ": missing Events " .. fact.id)
+                for _, record in ipairs({ heap_record, event_record }) do
+                    assert(record.source_line == fact.source_line
+                        and record.source_column == fact.source_column,
+                        where .. ": projection source position " .. fact.id)
+                    for _, field in ipairs({ "pointer_binding_member_id", "pointer_target_member_id",
+                        "pointer_predecessor_id", "pointer_predecessor_relation",
+                        "allocation_success", "ownership", "live_pointer", "leak_status" }) do
+                        assert(record.metadata[field] == m[field],
+                            where .. ": projection " .. record.id .. " " .. field
+                            .. " expected=" .. tostring(m[field])
+                            .. " actual=" .. tostring(record.metadata[field]))
+                    end
+                end
+            end
+            print("OBSERVED prefix cache parity " .. where .. " facts=" .. #direct)
             checks = checks + 1
             return ctx
         end
@@ -99,6 +133,9 @@ local function run()
         local retained = refresh(buffer, #lines, "expand")
         local old = vim.deepcopy(retained.source_memory_facts)
         assert(#old == 7, language .. ": fixture observation count")
+        assert(old[3].source_line == 6 and old[4].source_line == 6
+            and old[3].source_column < old[4].source_column
+            and old[3].id ~= old[4].id, language .. ": same-line observation control")
         assert(old[2].metadata.pointer_predecessor_id == old[1].id
             and not old[3].metadata.pointer_predecessor_id
             and old[4].metadata.pointer_predecessor_id == old[1].id
