@@ -800,6 +800,7 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members, opts
     local retain_expired = opts and opts.retain_expired_predecessors == true
     local work = type(counter) == "function" and {
         nodes_visited = 0, entries = 0, facts = 0, barriers = 0,
+        discovery_dispatches = 0, discovery_future_rejected = 0,
         identity_requests = 0, identity_resolved = 0,
         predecessor_queries = 0, predecessor_candidates = 0,
         predecessor_expired_pruned = 0,
@@ -824,6 +825,9 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members, opts
                     work.discovery_subtree_hits = 0
                     work.discovery_nodes_reused = 0
                     work.discovery_entries_reused = 0
+                    work.discovery_snapshot_entries = 0
+                    work.discovery_snapshot_slots = 0
+                    work.discovery_replay_record_copies = 0
                 end
             end
         end
@@ -916,10 +920,12 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members, opts
     end
 
     local function visit(node, key, ancestor_complete)
+        if work then work.discovery_dispatches = work.discovery_dispatches + 1 end
         local row = node:start()
         -- Tree-sitter rows are zero-based; an expression is discoverable on
         -- its first line, including when it extends across subsequent lines.
         if row + 1 > visible_line then
+            if work then work.discovery_future_rejected = work.discovery_future_rejected + 1 end
             return
         end
 
@@ -936,7 +942,9 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members, opts
                 if work then
                     work.discovery_subtree_hits = work.discovery_subtree_hits + 1
                     work.discovery_nodes_reused = work.discovery_nodes_reused + reused.nodes
-                    work.discovery_entries_reused = work.discovery_entries_reused + reused.last - reused.first + 1
+                    local count = reused.last - reused.first + 1
+                    work.discovery_entries_reused = work.discovery_entries_reused + count
+                    work.discovery_replay_record_copies = work.discovery_replay_record_copies + count
                 end
                 if not ancestor_complete then
                     discovery_frontier.remember(frontier, key, first, #entries,
@@ -1028,8 +1036,19 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members, opts
     phase = start("discover")
     visit(root_node, "root", false)
     -- Snapshot the raw discovery order BEFORE sort/reduction can mutate it.
-    local next_discovery = frontier
-        and discovery_frontier.finish(frontier, visible_line, entries) or nil
+    local next_discovery
+    if frontier then
+        local snapshot_phase = start("discovery_snapshot")
+        next_discovery = discovery_frontier.finish(frontier, visible_line, entries)
+        finish("discovery_snapshot", snapshot_phase)
+        if work then
+            -- Logical top-level records copied, not Lua allocations/bytes.
+            work.discovery_snapshot_entries = #next_discovery.entries
+            for _ in pairs(next_discovery.slots) do
+                work.discovery_snapshot_slots = work.discovery_snapshot_slots + 1
+            end
+        end
+    end
     finish("discover", phase)
     phase = start("sort")
     table.sort(entries, function(a, b)
