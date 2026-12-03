@@ -820,7 +820,8 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members, opts
                 and session.source_members == source_members
             local previous = same and session.snapshot or nil
             if not previous or visible_line >= previous.coverage then
-                frontier = discovery_frontier.begin(previous, vim.deepcopy)
+                frontier = discovery_frontier.begin(previous, vim.deepcopy,
+                    opts.copy_full_discovery_snapshot)
                 if work then
                     work.discovery_subtree_hits = 0
                     work.discovery_nodes_reused = 0
@@ -891,6 +892,7 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members, opts
             if entry.id then work.facts = work.facts + 1
             else work.barriers = work.barriers + 1 end
         end
+        return #entries
     end
 
     local function append_barrier(node, binding, scope, origin, after, declaration_node)
@@ -1039,11 +1041,15 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members, opts
     local next_discovery
     if frontier then
         local snapshot_phase = start("discovery_snapshot")
-        next_discovery = discovery_frontier.finish(frontier, visible_line, entries)
+        local copied, shared
+        next_discovery, copied, shared = discovery_frontier.finish(frontier, visible_line, entries)
         finish("discovery_snapshot", snapshot_phase)
         if work then
-            -- Logical top-level records copied, not Lua allocations/bytes.
+            -- Entries is retained size; copies and shares partition the
+            -- snapshot construction work, not Lua allocations/bytes.
             work.discovery_snapshot_entries = #next_discovery.entries
+            work.discovery_snapshot_record_copies = copied
+            work.discovery_snapshot_records_shared = shared
             for _ in pairs(next_discovery.slots) do
                 work.discovery_snapshot_slots = work.discovery_snapshot_slots + 1
             end

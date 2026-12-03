@@ -43,7 +43,10 @@ local function run()
                 local totals, phases, max_snapshot, max_slots = {}, {}, 0, 0
                 local elapsed = 0
                 for i = 1, count do
-                    local opts = { discovery_session = session, profile_prefix = "cost" }
+                    -- Keep the checkpoint 303 full-copy incremental path
+                    -- reproducible after the 304 snapshot optimization.
+                    local opts = { discovery_session = session, profile_prefix = "cost",
+                        copy_full_discovery_snapshot = true }
                     local work = {}
                     if instrument then
                         opts.profile_counter = function(name, value)
@@ -74,7 +77,9 @@ local function run()
                             and work.predecessor_queries == 2*i and work.canonical_conflicts == 0,
                             where .. ": semantic work @" .. i)
                         if incremental then
-                            assert(work.discovery_snapshot_entries == 2*i
+                            assert(work.discovery_snapshot_record_copies == 2*i
+                                and work.discovery_snapshot_records_shared == 0
+                                and work.discovery_snapshot_entries == 2*i
                                 and work.discovery_entries_reused == 2*(i-1)
                                 and work.discovery_replay_record_copies == 2*(i-1)
                                 and work.identity_requests == 2 and work.identity_resolved == 2,
