@@ -109,26 +109,37 @@ local function run()
         local prefix = "context.source_memory.c_family."
         for _, name in ipairs({ "binding_index", "discover", "sort", "reduce" }) do
             local phase = snapshot.phases[prefix .. name]
-            assert(phase and phase.count == 7 and phase.total_ms >= 0,
+            assert(phase and phase.count == 5 and phase.total_ms >= 0,
                 language .. ": missing C-family phase " .. name)
         end
         local counters = snapshot.counters
         local expected_work = {
-            entries = 195, facts = 195, barriers = 0,
-            identity_requests = 195, identity_resolved = 195,
-            predecessor_queries = 195, predecessor_candidates = 97,
+            entries = 147, facts = 147, barriers = 0,
+            identity_requests = 147, identity_resolved = 147,
+            predecessor_queries = 147, predecessor_candidates = 73,
             predecessor_expired_pruned = 0,
-            canonical_agreements = 97, canonical_conflicts = 0,
+            canonical_agreements = 73, canonical_conflicts = 0,
         }
         for name, total in pairs(expected_work) do
             local work = counters[prefix .. name]
-            assert(work and work.count == 7 and work.total == total,
+            assert(work and work.count == 5 and work.total == total,
                 language .. ": profile work " .. name .. " expected=" .. total
                     .. " actual=" .. tostring(work and work.total))
         end
         local visited = counters[prefix .. "nodes_visited"]
-        assert(visited and visited.count == 7 and visited.total > 195,
-            language .. ": missing source node work")
+        -- Original seven-refresh workload produced 3346/3153 node visits.
+        -- Hits omit the backward prefix and the repeated full prefix.
+        assert(visited and visited.count == 5 and visited.total > 147
+            and visited.total < (cpp and 3153 or 3346),
+            language .. ": missing or unreduced source node work")
+        for name, total in pairs({ hit = 2, expand = 2, miss = 3 }) do
+            local work = counters[prefix .. "prefix_cache_" .. name]
+            assert(work and work.count == total and work.total == total,
+                language .. ": prefix cache " .. name)
+        end
+        local selected = counters[prefix .. "prefix_selected_facts"]
+        assert(selected and selected.count == 7 and selected.total == 195,
+            language .. ": visible workload drift")
         local hits = counters["context.scope_members.cross_refresh_reuse_applied"]
         local misses = counters["context.scope_members.cross_refresh_reuse_miss"]
         assert(hits and hits.total == 4 and misses and misses.total == 3,

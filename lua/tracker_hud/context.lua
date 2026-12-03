@@ -14,6 +14,8 @@ local section_layout = require("tracker_hud.section_layout")
 local ts_utils = require("tracker_hud.treesitter_utils")
 local target_diagnostics = require("tracker_hud.target_diagnostics")
 local c_memory_facts = require("tracker_hud.adapters.c.memory_facts")
+local source_prefix_cache = require("tracker_hud.source_prefix_cache")
+local persistent_source_memory_prefix = nil
 local source_node_snapshot = require("tracker_hud.source_node_snapshot")
 local analysis_profile = require("tracker_hud.analysis_profile")
 
@@ -1216,24 +1218,32 @@ local function attach_context_sections(
                 )
     end
 
-    -- C/C++ source-observed memory operations. Only events that begin ON
-    -- or BEFORE the cursor are visited. This records allocation/release
-    -- expression sites, not successful allocations or ownership proofs.
-    if adapter.name == "c"
-        or adapter.name == "cpp"
-    then
-        context.source_memory_facts =
-            c_memory_facts.collect(
-                bufnr,
-                root_node,
-                adapter.name,
-                context.cursor
-                    and context.cursor.line,
-                context.all_scope_members,
-                profile_token and nested_profile_options(
-                    profile_token, "context.source_memory.c_family"
-                ) or nil
+    -- C/C++ source-observed memory operations. A revision-local prefix can
+    -- be selected again without walking the tree or reducing its history.
+    -- Scope Member discovery identity already incorporates buffer ownership,
+    -- changedtick, adapter/spec identity and canonical target dimensions.
+    -- Never build beyond the requested cursor on a cold or expanding prefix.
+    if adapter.name == "c" or adapter.name == "cpp" then
+        local prefix = "context.source_memory.c_family"
+        local opts = nested_profile_options(profile_token, prefix)
+        local status
+        context.source_memory_facts, persistent_source_memory_prefix, status =
+            source_prefix_cache.select(
+                persistent_source_memory_prefix,
+                scope_member_discovery,
+                context.cursor and context.cursor.line,
+                function(line)
+                    return c_memory_facts.collect(bufnr, root_node, adapter.name,
+                        line, context.all_scope_members, opts)
+                end,
+                vim.deepcopy
             )
+        if opts.profile_counter then
+            opts.profile_counter(prefix .. ".prefix_cache_" .. status, 1)
+            opts.profile_counter(prefix .. ".prefix_selected_facts", #context.source_memory_facts)
+        end
+    else
+        persistent_source_memory_prefix = nil
     end
 
     profile_end(
