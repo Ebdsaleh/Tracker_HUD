@@ -11,6 +11,7 @@ local ts_utils = require("tracker_hud.treesitter_utils")
 local member_model = require("tracker_hud.scope_member_model")
 local source_history = require("tracker_hud.source_order_history")
 local discovery_frontier = require("tracker_hud.source_discovery_frontier")
+local relation_evidence = require("tracker_hud.source_relation_evidence")
 
 local M = {}
 
@@ -1110,6 +1111,19 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members, opts
                     work,
                     retain_expired
                 )
+            -- Explain the search outcome before canonical suppression.
+            -- Preserve the historical source relationship even when canonical
+            -- binding evidence is incomplete or disagrees.
+            metadata.pointer_predecessor_status, metadata.pointer_predecessor_canonical_status =
+                relation_evidence.classify(true,
+                    predecessor and (predecessor.id and "observation" or "barrier"),
+                    metadata.pointer_target_member_id,
+                    predecessor and predecessor.metadata.pointer_binding_member_id)
+            if predecessor and not predecessor.id then
+                metadata.pointer_predecessor_barrier_origin = predecessor.metadata.pointer_binding_origin
+                metadata.pointer_predecessor_barrier_line = predecessor.source_line
+                metadata.pointer_predecessor_barrier_column = predecessor.source_column
+            end
             if work and predecessor then
                 local target_id = metadata.pointer_target_member_id
                 local prior_id = predecessor.metadata.pointer_binding_member_id
@@ -1134,6 +1148,9 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members, opts
                 metadata.pointer_predecessor_relation =
                     "direct_source_identity"
             end
+        elseif fact.kind == "heap_release_site" or fact.kind == "heap_resize_site" then
+            metadata.pointer_predecessor_status, metadata.pointer_predecessor_canonical_status =
+                relation_evidence.classify(false)
         end
 
         local pointer_binding = metadata.pointer_binding
