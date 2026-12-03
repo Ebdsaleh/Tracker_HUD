@@ -921,6 +921,11 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members, opts
         })
     end
 
+    -- Tree-sitter children are source ordered. Stop at the first future
+    -- sibling on a valid tree; retain the exhaustive walk for malformed
+    -- trees, standalone collection and differential reference runs.
+    local stop_at_future = frontier and not opts.retain_future_dispatches
+        and not root_node:has_error()
     local function visit(node, key, ancestor_complete)
         if work then work.discovery_dispatches = work.discovery_dispatches + 1 end
         local row = node:start()
@@ -928,7 +933,7 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members, opts
         -- its first line, including when it extends across subsequent lines.
         if row + 1 > visible_line then
             if work then work.discovery_future_rejected = work.discovery_future_rejected + 1 end
-            return
+            return nil, nil, true
         end
 
         local complete, first, logical_nodes = false, nil, 1
@@ -992,7 +997,8 @@ function M.collect(bufnr, root_node, language, cursor_line, source_members, opts
                 child_index = child_index + 1
                 child_key = key .. "/" .. child_index
             end
-            local child_fact, child_nodes = visit(child, child_key, ancestor_complete or complete)
+            local child_fact, child_nodes, future = visit(child, child_key, ancestor_complete or complete)
+            if future and stop_at_future then break end
             if frontier then logical_nodes = logical_nodes + (child_nodes or 0) end
             if child_fact then
                 if same_node(child, grouped_child) then

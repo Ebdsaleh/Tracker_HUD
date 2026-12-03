@@ -46,7 +46,7 @@ local function run()
                     -- Keep the checkpoint 303 full-copy incremental path
                     -- reproducible after the 304 snapshot optimization.
                     local opts = { discovery_session = session, profile_prefix = "cost",
-                        copy_full_discovery_snapshot = true }
+                        copy_full_discovery_snapshot = true, retain_future_dispatches = true }
                     local work = {}
                     if instrument then
                         opts.profile_counter = function(name, value)

@@ -49,7 +49,7 @@ local function run()
     local function collect(buf, root, language, line, source, session, full, instrument)
         local work, snapshot_ms = {}, 0
         local opts = { discovery_session = session, copy_full_discovery_snapshot = full,
-            profile_prefix = "copy" }
+            profile_prefix = "copy", retain_future_dispatches = true }
         if instrument then
             opts.profile_counter = function(name, value)
                 work[assert(name:match("^copy%.(.+)$"))] = value
