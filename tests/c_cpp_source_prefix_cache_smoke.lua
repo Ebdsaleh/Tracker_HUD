@@ -78,6 +78,17 @@ local function run()
             local counters = profile.snapshot().counters
             local got = counters[prefix .. expected]
             assert(got and got.total == 1, language .. ": expected " .. expected .. " @" .. line)
+            local discovery_work = counters["context.source_memory.c_family.discovery_nodes_reused"]
+            if expected == "hit" then
+                assert(not discovery_work and not counters["context.source_memory.c_family.nodes_visited"],
+                    language .. ": covered prefix performed discovery")
+            elseif expected == "miss" then
+                assert(discovery_work and discovery_work.total == 0,
+                    language .. ": cross-revision raw discovery reuse @" .. line)
+            elseif expected == "expand" then
+                assert(discovery_work and discovery_work.total > 0,
+                    language .. ": no forward subtree reuse @" .. line)
+            end
             local root = vim.treesitter.get_parser(buf, language):parse()[1]:root()
             assert(not root:has_error(), language .. ": grammar ERROR")
             local direct = memory.collect(buf, root, language, line, ctx.all_scope_members)

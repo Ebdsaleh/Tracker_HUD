@@ -16,6 +16,8 @@ local target_diagnostics = require("tracker_hud.target_diagnostics")
 local c_memory_facts = require("tracker_hud.adapters.c.memory_facts")
 local source_prefix_cache = require("tracker_hud.source_prefix_cache")
 local persistent_source_memory_prefix = nil
+local persistent_source_memory_discovery = nil
+local persistent_source_memory_discovery_identity = nil
 local source_node_snapshot = require("tracker_hud.source_node_snapshot")
 local analysis_profile = require("tracker_hud.analysis_profile")
 
@@ -1223,9 +1225,20 @@ local function attach_context_sections(
     -- Scope Member discovery identity already incorporates buffer ownership,
     -- changedtick, adapter/spec identity and canonical target dimensions.
     -- Never build beyond the requested cursor on a cold or expanding prefix.
+    -- A forward expansion may reuse completed raw subtrees, but reduction
+    -- remains fresh. The immutable discovery.members array is the semantic
+    -- evidence identity; select({}, ...) produces a new view every refresh.
     if adapter.name == "c" or adapter.name == "cpp" then
         local prefix = "context.source_memory.c_family"
         local opts = nested_profile_options(profile_token, prefix)
+        if persistent_source_memory_discovery_identity ~= scope_member_discovery
+            or not persistent_source_memory_discovery then
+            persistent_source_memory_discovery = c_memory_facts.new_discovery_session()
+            persistent_source_memory_discovery_identity = scope_member_discovery
+        end
+        if scope_member_discovery and scope_member_discovery.members then
+            opts.discovery_session = persistent_source_memory_discovery
+        end
         local status
         context.source_memory_facts, persistent_source_memory_prefix, status =
             source_prefix_cache.select(
@@ -1233,8 +1246,10 @@ local function attach_context_sections(
                 scope_member_discovery,
                 context.cursor and context.cursor.line,
                 function(line)
+                    local source = scope_member_discovery and scope_member_discovery.members
+                        or context.all_scope_members
                     return c_memory_facts.collect(bufnr, root_node, adapter.name,
-                        line, context.all_scope_members, opts)
+                        line, source, opts)
                 end,
                 vim.deepcopy
             )
@@ -1244,6 +1259,8 @@ local function attach_context_sections(
         end
     else
         persistent_source_memory_prefix = nil
+        persistent_source_memory_discovery = nil
+        persistent_source_memory_discovery_identity = nil
     end
 
     profile_end(

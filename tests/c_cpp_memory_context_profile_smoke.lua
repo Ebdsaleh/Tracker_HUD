@@ -115,7 +115,7 @@ local function run()
         local counters = snapshot.counters
         local expected_work = {
             entries = 147, facts = 147, barriers = 0,
-            identity_requests = 147, identity_resolved = 147,
+            identity_requests = 144, identity_resolved = 144,
             predecessor_queries = 147, predecessor_candidates = 73,
             predecessor_expired_pruned = 0,
             canonical_agreements = 73, canonical_conflicts = 0,
@@ -127,11 +127,20 @@ local function run()
                     .. " actual=" .. tostring(work and work.total))
         end
         local visited = counters[prefix .. "nodes_visited"]
-        -- Original seven-refresh workload produced 3346/3153 node visits.
-        -- Hits omit the backward prefix and the repeated full prefix.
-        assert(visited and visited.count == 5 and visited.total > 147
-            and visited.total < (cpp and 3153 or 3346),
-            language .. ": missing or unreduced source node work")
+        -- Checkpoint 300/301 fresh discovery baseline after prefix hits:
+        -- 2513/2368 node inspections. Forward extension must conserve that
+        -- logical workload while avoiding inspection of completed subtrees.
+        local reused = counters[prefix .. "discovery_nodes_reused"]
+        local reused_entries = counters[prefix .. "discovery_entries_reused"]
+        local subtree_hits = counters[prefix .. "discovery_subtree_hits"]
+        assert(visited and visited.count == 5 and visited.total > 144
+            and reused and reused.count == 5 and reused.total > 0
+            and visited.total + reused.total == (cpp and 2368 or 2513),
+            language .. ": discovery node conservation")
+        assert(reused_entries and reused_entries.count == 5 and reused_entries.total == 3,
+            language .. ": forward entry reuse")
+        assert(subtree_hits and subtree_hits.count == 5 and subtree_hits.total > 0,
+            language .. ": missing completed-subtree hits")
         for name, total in pairs({ hit = 2, expand = 2, miss = 3 }) do
             local work = counters[prefix .. "prefix_cache_" .. name]
             assert(work and work.count == total and work.total == total,
