@@ -133,9 +133,23 @@ local function run()
                 .. " expected_binding=" .. tostring(binding_id) .. " expected_target=" .. tostring(target_id))
             expect(m.pointer_binding_member_id == binding_id, where .. ": binding member ID")
             expect(m.pointer_target_member_id == target_id, where .. ": target member ID")
+            -- 307 adds a canonical comparison result that depends on
+            -- supplied evidence. Assert both outcomes before comparing all
+            -- other fields exactly (including the source relation/barrier).
+            local bare = standalone[i].metadata
+            local canonical = record.target and "agreement"
+                or record.unresolved and "not_applicable" or nil
+            local bare_canonical = record.target and "unavailable"
+                or record.unresolved and "not_applicable" or nil
+            assert(m.pointer_predecessor_canonical_status == canonical
+                and bare.pointer_predecessor_canonical_status == bare_canonical,
+                where .. ": canonical evidence status drift")
+            assert(bare.pointer_binding_member_id == nil and bare.pointer_target_member_id == nil,
+                where .. ": standalone invented binding identity")
             local legacy = vim.deepcopy(fact)
             legacy.metadata.pointer_binding_member_id = nil
             legacy.metadata.pointer_target_member_id = nil
+            legacy.metadata.pointer_predecessor_canonical_status = bare_canonical
             assert(vim.deep_equal(legacy, standalone[i]), where .. ": additive evidence changed legacy fact")
             assert(m.allocation_success == "unknown" and m.ownership == "unknown"
                 and m.live_pointer == "unknown" and m.leak_status == "not analyzed",
@@ -169,6 +183,13 @@ local function run()
                 assert(metadata.pointer_binding_member_id == nil
                     and metadata.pointer_target_member_id == nil,
                     language .. ": incomplete evidence invented outer binding @" .. record.line)
+                -- Both endpoints of the inner relationship lack their
+                -- canonical ID; its source predecessor must still survive.
+                local canonical = record.target == 6 and "unavailable" or nil
+                assert(metadata.pointer_predecessor_canonical_status == canonical,
+                    language .. ": incomplete inner canonical status @" .. record.line)
+                assert(vim.deep_equal(missing[i], standalone[i]),
+                    language .. ": incomplete inner nonidentity drift @" .. record.line)
             else
                 assert(vim.deep_equal(missing[i], all[i]),
                     language .. ": unrelated incomplete evidence drift @" .. record.line)

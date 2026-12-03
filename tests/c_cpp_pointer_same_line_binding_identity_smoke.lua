@@ -192,9 +192,22 @@ local function run()
             expect(expected ~= nil and actual == expected, language .. ": identity #" .. i)
             assert(m.pointer_predecessor_id == (predecessors[i] and all[predecessors[i]].id or nil),
                 language .. ": legacy predecessor drift #" .. i)
+            -- The source-only relation remains invariant. Only canonical
+            -- evidence status, like the IDs themselves, is evidence-dependent.
+            local bare = legacy[i].metadata
+            local canonical, bare_canonical
+            if not producers[i] then
+                canonical, bare_canonical = "agreement", "unavailable"
+            end
+            assert(m.pointer_predecessor_canonical_status == canonical
+                and bare.pointer_predecessor_canonical_status == bare_canonical,
+                language .. ": canonical evidence status #" .. i)
+            assert(bare.pointer_binding_member_id == nil and bare.pointer_target_member_id == nil,
+                language .. ": standalone invented binding identity #" .. i)
             local stripped = vim.deepcopy(fact)
             stripped.metadata.pointer_binding_member_id = nil
             stripped.metadata.pointer_target_member_id = nil
+            stripped.metadata.pointer_predecessor_canonical_status = bare_canonical
             assert(vim.deep_equal(stripped, legacy[i]), language .. ": legacy fact drift #" .. i)
         end
         local index = model.index_bindings(source)
