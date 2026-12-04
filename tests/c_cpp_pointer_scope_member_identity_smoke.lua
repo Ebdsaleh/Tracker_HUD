@@ -6,6 +6,7 @@ local function run()
     vim.opt.runtimepath:prepend(vim.fn.getcwd())
     local observations = require("tracker_hud.adapters.c.memory_facts")
     local members = require("tracker_hud.scope_members")
+    local member_model = require("tracker_hud.scope_member_model")
     local registry = require("tracker_hud.adapters.registry")
     local c = require("tracker_hud.adapters.c.init")
     local cpp = require("tracker_hud.adapters.cpp.init")
@@ -176,19 +177,44 @@ local function run()
         end
         assert(vim.deep_equal(observations.collect(buffer, root, language, #lines, reversed), all),
             language .. ": evidence order changed identity")
+        local missing_index = member_model.index_bindings(incomplete)
         local missing = observations.collect(buffer, root, language, #lines, incomplete)
+        assert(#missing == #expected, language .. ": incomplete evidence fact count")
         for i, record in ipairs(expected) do
             local metadata = missing[i].metadata
             if record.binding == 6 or record.target == 6 then
                 assert(metadata.pointer_binding_member_id == nil
                     and metadata.pointer_target_member_id == nil,
                     language .. ": incomplete evidence invented outer binding @" .. record.line)
-                -- Both endpoints of the inner relationship lack their
-                -- canonical ID; its source predecessor must still survive.
-                local canonical = record.target == 6 and "unavailable" or nil
-                assert(metadata.pointer_predecessor_canonical_status == canonical,
-                    language .. ": incomplete inner canonical status @" .. record.line)
-                assert(vim.deep_equal(missing[i], standalone[i]),
+                -- The exact declaration lookup cannot resolve the absent
+                -- inner record. A use lookup can still propose the outer
+                -- parameter. The reducer compares BEFORE suppressing this
+                -- unsafe candidate; the published IDs must remain absent.
+                local canonical, bare_canonical
+                if record.target == 6 then
+                    local col = assert(lines[record.line]:find("ptr", 1, true)) - 1
+                    local candidate = member_model.resolve_binding_at(
+                        missing_index, "ptr", record.line, col)
+                    assert(candidate == by_line[2].id,
+                        language .. ": expected provisional outer candidate @" .. record.line)
+                    canonical, bare_canonical = "incomplete", "unavailable"
+                    assert(metadata.pointer_predecessor_status == "direct_source_predecessor"
+                        and metadata.pointer_predecessor_id == missing[record.predecessor].id,
+                        language .. ": incomplete source predecessor drift @" .. record.line)
+                end
+                local actual = metadata.pointer_predecessor_canonical_status
+                print("OBSERVED incomplete inner canonical " .. language .. " @" .. record.line
+                    .. " actual=" .. tostring(actual) .. " expected=" .. tostring(canonical)
+                    .. " published_binding=" .. tostring(metadata.pointer_binding_member_id)
+                    .. " published_target=" .. tostring(metadata.pointer_target_member_id))
+                assert(actual == canonical,
+                    language .. ": incomplete inner canonical status @" .. record.line
+                        .. " expected=" .. tostring(canonical) .. " actual=" .. tostring(actual))
+                assert(standalone[i].metadata.pointer_predecessor_canonical_status == bare_canonical,
+                    language .. ": standalone canonical control @" .. record.line)
+                local normalized = vim.deepcopy(missing[i])
+                normalized.metadata.pointer_predecessor_canonical_status = bare_canonical
+                assert(vim.deep_equal(normalized, standalone[i]),
                     language .. ": incomplete inner nonidentity drift @" .. record.line)
             else
                 assert(vim.deep_equal(missing[i], all[i]),
