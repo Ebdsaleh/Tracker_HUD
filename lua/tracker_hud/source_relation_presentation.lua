@@ -65,4 +65,22 @@ function M.describe(metadata)
     return result
 end
 
+-- Ordered, consumer-independent detail descriptors. No placeholder rows for
+-- absent evidence, and no source ID invented for a barrier.
+function M.details(metadata)
+    local evidence = M.describe(metadata)
+    local rows = {}
+    if not evidence then return rows end
+    local function add(id, key, value)
+        if value ~= nil then
+            rows[#rows + 1] = {id = id, key = key, value = value}
+        end
+    end
+    add("source_relation", "source relation", evidence.relation)
+    add("canonical_relation", "binding evidence", evidence.canonical)
+    add("predecessor_id", "source predecessor ID", evidence.predecessor_id)
+    add("barrier_position", "source barrier", evidence.barrier_position)
+    return rows
+end
+
 return M

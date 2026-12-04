@@ -2,6 +2,8 @@
 
 -- Builds HUD tree nodes for normalized Events.
 
+local relation_presentation = require("tracker_hud.source_relation_presentation")
+
 local M = {}
 
 
@@ -352,6 +354,19 @@ local function append_base_details(node, event)
 end
 
 
+-- Use the same relationship detail descriptors as Heap. Keep the existing
+-- Events node shape and only expose this vocabulary for source-memory events.
+local function append_source_memory_details(node, event)
+    if event.kind ~= "memory_source_observation" then
+        return
+    end
+    local metadata = as_table(event.metadata)
+    for _, detail in ipairs(relation_presentation.details(metadata)) do
+        append_detail(node, detail.id, detail.key .. ": " .. detail.value)
+    end
+end
+
+
 local function build_event_node(event)
     local node = {
         id = event.id,
@@ -372,6 +387,7 @@ local function build_event_node(event)
     append_operand_details(node, event)
     append_condition_detail(node, event)
     append_boundary_io_details(node, event)
+    append_source_memory_details(node, event)
 
     return node
 end

@@ -45,12 +45,8 @@ local function build_heap_node(entry)
             entry.metadata.ownership)
         add_detail(children, entry, "leak", "leak status",
             entry.metadata.leak_status)
-        local evidence = relation_presentation.describe(entry.metadata)
-        if evidence then
-            add_detail(children, entry, "source_relation", "source relation", evidence.relation)
-            add_detail(children, entry, "canonical_relation", "binding evidence", evidence.canonical)
-            add_detail(children, entry, "predecessor_id", "source predecessor ID", evidence.predecessor_id)
-            add_detail(children, entry, "barrier_position", "source barrier", evidence.barrier_position)
+        for _, detail in ipairs(relation_presentation.details(entry.metadata)) do
+            add_detail(children, entry, detail.id, detail.key, detail.value)
         end
     end
 
