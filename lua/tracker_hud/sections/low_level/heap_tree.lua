@@ -4,6 +4,7 @@
 
 local core = require("tracker_hud.core")
 local lookup_tree = require("tracker_hud.sections.templates.lookup_tree")
+local relation_presentation = require("tracker_hud.source_relation_presentation")
 
 local M = {}
 
@@ -44,6 +45,13 @@ local function build_heap_node(entry)
             entry.metadata.ownership)
         add_detail(children, entry, "leak", "leak status",
             entry.metadata.leak_status)
+        local evidence = relation_presentation.describe(entry.metadata)
+        if evidence then
+            add_detail(children, entry, "source_relation", "source relation", evidence.relation)
+            add_detail(children, entry, "canonical_relation", "binding evidence", evidence.canonical)
+            add_detail(children, entry, "predecessor_id", "source predecessor ID", evidence.predecessor_id)
+            add_detail(children, entry, "barrier_position", "source barrier", evidence.barrier_position)
+        end
     end
 
     local node = lookup_tree.new_node(entry, {
