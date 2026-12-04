@@ -168,6 +168,10 @@ M.defaults = {
     analysis = {
         cache_line_limit = 200,
 
+        -- Informational source-binding review notices in Warnings.
+        -- Disabled by default; never a runtime memory error diagnosis.
+        source_evidence_review = false,
+
         -- Opt-in performance observation. This records existing refresh costs;
         -- it does not enable caching or change source visibility/inference.
         profile = {

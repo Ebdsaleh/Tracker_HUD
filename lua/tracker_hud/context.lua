@@ -1329,6 +1329,9 @@ local function attach_context_sections(
                         vim.bo[bufnr].filetype,
                     source_node_snapshot =
                         shared_source_nodes,
+                    source_evidence_review =
+                        type(config.analysis) == "table"
+                        and config.analysis.source_evidence_review == true,
                 },
                 nested_profile_options(
                     profile_token,

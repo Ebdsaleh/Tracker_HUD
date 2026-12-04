@@ -233,12 +233,29 @@ local function build_warning_node(warning, index)
         return nil
     end
 
-    local id = warning_id(warning, index)
-    warning.id = id
+    local is_review = warning.kind == "source_evidence_review"
+        and warning.source == "source_relation_review"
+        and warning.severity == "info"
+        and type(warning.fact_id) == "string" and warning.fact_id ~= ""
+        and warning.id == "source-relation-review:" .. warning.fact_id
+    local id
+    if is_review then
+        -- Review identity follows the source fact rather than its position in
+        -- the combined warning list. Keep the normalized record immutable.
+        id = warning.id
+        warning = vim.deepcopy(warning)
+    else
+        id = warning_id(warning, index)
+        warning.id = id
+    end
 
     local children = {}
 
     append_source_children(children, warning)
+    if is_review then
+        table.insert(children, build_warning_detail_node(
+            warning, "source fact ID", warning.fact_id, "fact_id"))
+    end
     append_metadata_children(children, warning)
 
     return {

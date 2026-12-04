@@ -50,6 +50,19 @@ function M.collect(context, adapter, opts)
         })
     )
 
+    -- The disabled path does not load or invoke the review policy. The
+    -- caller supplies already-collected, cursor-visible source observations.
+    if opts.source_evidence_review == true
+        and type(context) == "table"
+        and type(context.cursor) == "table"
+        and type(context.source_memory_facts) == "table"
+        and #context.source_memory_facts > 0
+    then
+        local review = require("tracker_hud.source_relation_review")
+        append_warnings(warnings,
+            review.collect(context.source_memory_facts, context.cursor.line))
+    end
+
     return warnings
 end
 
