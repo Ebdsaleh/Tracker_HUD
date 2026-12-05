@@ -675,6 +675,56 @@ local function capture_command(command_opts)
 end
 
 
+-- Use native Ex line ranges, not a second range parser. The first argument
+-- is the exact traversal mode; the remaining text is one literal filename.
+local function record_command(command_opts)
+    if not is_trackable_buffer(vim.api.nvim_get_current_buf()) then
+        vim.notify("tracker_hud: recording requires a source buffer", vim.log.levels.WARN)
+        return
+    end
+    local motion, path = command_opts.args:match("^(%S+)%s+(.+)$")
+    if command_opts.range == 0 or not path
+        or (motion ~= "lines" and motion ~= "w" and motion ~= "W") then
+        vim.notify("tracker_hud: usage: :{range}" .. command_name("Record")
+            .. "[!] <lines|w|W> <filename>", vim.log.levels.WARN)
+        return
+    end
+    local ok, result, reason = pcall(function()
+        local recorder = require("tracker_hud.analysis_range")
+        local opts = {
+            cooperate = true,
+            include_rendered_text = command_opts.bang == true,
+            inspect_mode = require("tracker_hud.inspect_mode").get_mode(),
+        }
+        local first, last = command_opts.line1, command_opts.line2
+        if motion == "lines" then
+            return recorder.write_lines(first, last, path, config, opts)
+        end
+        opts.motion = motion
+        return recorder.write_words(first, last, path, config, opts)
+    end)
+    if not ok or not result then
+        vim.notify("tracker_hud: recording failed: "
+            .. tostring(ok and reason or result), vim.log.levels.WARN)
+        return
+    end
+    vim.notify("tracker_hud: recording " .. result.status .. ": "
+        .. tostring(result.sample_count) .. " samples, "
+        .. tostring(result.bytes) .. " bytes saved",
+        result.status == "complete" and vim.log.levels.INFO or vim.log.levels.WARN)
+end
+
+local function record_cancel_command()
+    -- Idle cancellation must not load the recorder or arm a future session.
+    local recorder = package.loaded["tracker_hud.analysis_range"]
+    if type(recorder) == "table" and recorder.cancel() then
+        vim.notify("tracker_hud: recording cancellation requested", vim.log.levels.INFO)
+    else
+        vim.notify("tracker_hud: no active recording", vim.log.levels.INFO)
+    end
+end
+
+
 local function adapter_status_command()
     local result =
         adapter_readiness.inspect(0)
@@ -863,6 +913,20 @@ function M.setup(opts)
         bang = true,
         force = true,
         desc = "Export current source analysis to a new JSON file (! includes section text)",
+    })
+
+    register_user_command("Record", record_command, {
+        nargs = 1,
+        range = true,
+        bang = true,
+        force = true,
+        desc = "Record an explicit source line range (lines, w or W) to new JSON",
+    })
+
+    register_user_command("RecordCancel", record_cancel_command, {
+        nargs = 0,
+        force = true,
+        desc = "Request cancellation of the active source recording",
     })
 
     register_user_command(

@@ -382,6 +382,48 @@ path expansion, upload, crash atomicity or hostile-directory race
 protection is claimed. These APIs remain synchronous and internal; no
 user-facing range/cancel command or automatic output is introduced.
 
+## Public range and cancellation commands (325)
+
+After normal setup, from a normal source window:
+
+```vim
+:10,20HudRecord lines analysis.json
+:10,20HudRecord w words.json
+:10,20HudRecord! W analysis with text.json
+:'<,'>HudRecord w selected.json
+:%HudRecord lines whole buffer.json
+:HudRecordCancel
+```
+
+The command names follow namespace.prefix (e.g. TutorRecord and
+TutorRecordCancel). An explicit native Ex line range is required;
+a single explicit line is allowed. Visual selections are interpreted as
+inclusive line ranges, not column or block selections. Supply the exact
+case-sensitive motion (lines, w or W), then one literal filename with
+optional internal spaces. Use the same filename conventions and trusted
+local directory as HudCapture; bang requests section-model text, never
+overwrite. Existing HudCapture semantics are unchanged.
+
+The command uses the active setup configuration and current Inspect mode,
+both record projections, default panel width 120 and cooperative mode.
+Default limits are 128 samples and 16 MiB; even a whole-buffer request can
+end with limit_reached. No new keymap or automatic capture is installed.
+Complete publication reports INFO with status, sample count and bytes;
+cancelled or capped publication reports WARN with the actual terminal
+status and saved count/bytes. A rejected operation reports WARN without
+claiming publication. The filename is not repeated in notifications.
+
+RecordCancel requests cancellation only of an active traversal, and is
+a harmless no-op when idle. A request must actually reach the command
+callback; the recorder remains synchronous with bounded event processing,
+not an asynchronous command loop. Scheduled callbacks can invoke it during
+a cooperative wait. Interactive keyboard/command-line delivery and Ctrl-C
+behavior require separate live verification; do not promise that typing
+another Ex command during the traversal works. Do not change configuration,
+presentation, selection, folds or directory during capture. Failed or
+unsafe traversal produces no file. A safely cancelled prefix can be saved
+and is explicitly labelled cancelled, never complete.
+
 ## Next stages
 
-Public range/cancel commands and integrated acceptance.
+Interactive cancellation verification and integrated acceptance.
