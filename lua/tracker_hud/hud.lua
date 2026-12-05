@@ -21,6 +21,7 @@ local resolved_panel_size = nil
 local last_context = nil
 local last_config = nil
 local last_source_winid = nil
+local last_source_bufnr = nil
 local panel_line_targets = {}
 
 
@@ -996,6 +997,7 @@ end
 local function format_panel_lines(context, config)
     local line_styles = {}
     local line_spans = {}
+    panel_line_targets = {}
 
     if not context then
         local lines = {}
@@ -1048,8 +1050,6 @@ local function format_panel_lines(context, config)
 
         return lines, line_styles, line_spans
     end
-
-    panel_line_targets = {}
 
     local lines = {}
 
@@ -1263,6 +1263,14 @@ local function render_panel(context, config, source_winid)
 end
 
 function M.clear(config)
+    -- An unavailable panel must not retain actionable analysis or row targets.
+    -- Keep user expansion/Inspect preferences; only invalidate publication.
+    last_context = nil
+    last_config = nil
+    last_source_winid = nil
+    last_source_bufnr = nil
+    panel_line_targets = {}
+
     if is_valid_buffer(panel_bufnr) then
         local lines = {}
         local line_styles = {}
@@ -1395,6 +1403,8 @@ function M.render(context, config, source_winid)
     last_context = context
     last_config = config
     last_source_winid = source_winid
+    last_source_bufnr = is_valid_window(source_winid)
+        and vim.api.nvim_win_get_buf(source_winid) or nil
 
     render_panel(context, config, source_winid)
 end
@@ -1696,31 +1706,55 @@ function M.get_target_at_panel_cursor()
 end
 
 
-local function focus_source_window()
-    if is_valid_window(last_source_winid) then
-        pcall(vim.api.nvim_set_current_win, last_source_winid)
-        return true
-    end
-
-    return false
+local function source_window_matches(winid, bufnr)
+    return is_valid_window(winid)
+        and is_valid_buffer(bufnr)
+        and vim.api.nvim_win_get_buf(winid) == bufnr
 end
 
 
 function M.jump_to_target_source(target)
-    if not target or not target.source_line then
+    if not last_context or type(target) ~= "table" then
         return false
     end
 
-    if not focus_source_window() then
+    local winid, bufnr = last_source_winid, last_source_bufnr
+    if not source_window_matches(winid, bufnr) then
         return false
     end
 
-    local line = math.max(1, tonumber(target.source_line) or 1)
-    local column = math.max(0, tonumber(target.source_column) or 0)
+    local line = tonumber(target.source_line)
+    local column = target.source_column == nil and 0
+        or tonumber(target.source_column)
+    if not line or line < 1 or line % 1 ~= 0
+        or not column or column < 0 or column % 1 ~= 0
+        or line > vim.api.nvim_buf_line_count(bufnr)
+    then
+        return false
+    end
+    local text = vim.api.nvim_buf_get_lines(bufnr, line - 1, line, true)[1]
+    if not text or column > #text then
+        return false
+    end
 
-    pcall(vim.api.nvim_win_set_cursor, 0, { line, column })
+    -- Focus may dispatch editor callbacks. Verify the intended source again
+    -- before moving an explicit window, not whichever window became current.
+    local focused = pcall(vim.api.nvim_set_current_win, winid)
+    if not focused or not source_window_matches(winid, bufnr)
+        or vim.api.nvim_get_current_win() ~= winid or not last_context
+        or last_source_winid ~= winid or last_source_bufnr ~= bufnr
+    then
+        return false
+    end
 
-    return true
+    local moved = pcall(vim.api.nvim_win_set_cursor, winid, { line, column })
+    if not moved or not source_window_matches(winid, bufnr)
+        or vim.api.nvim_get_current_win() ~= winid
+    then
+        return false
+    end
+    local actual = vim.api.nvim_win_get_cursor(winid)
+    return actual[1] == line and actual[2] == column
 end
 
 
@@ -1746,7 +1780,7 @@ end
 
 
 function M.toggle_target(target)
-    if not target or not target.id then
+    if not last_context or not target or not target.id then
         return false
     end
 

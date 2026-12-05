@@ -99,6 +99,7 @@ local function update_hud(event_args)
     local profile_token = nil
     local profile_finished = false
     local profile_updated = false
+    local refresh_bufnr, refresh_winid
 
     local ok, err = pcall(function()
         local bufnr = vim.api.nvim_get_current_buf()
@@ -110,6 +111,7 @@ local function update_hud(event_args)
 
         local winid = vim.api.nvim_get_current_win()
         local cursor = vim.api.nvim_win_get_cursor(winid)
+        refresh_bufnr, refresh_winid = bufnr, winid
 
         profile_token =
             analysis_profile.begin_refresh(
@@ -238,6 +240,18 @@ local function update_hud(event_args)
     end
 
     if not ok then
+        -- Drop the failed publication, including any previous context. Keep
+        -- the attempted source owner only if still valid, so window-close
+        -- cleanup works even while its HUD has no analysis.
+        state.reset_source()
+        if is_valid_window(refresh_winid)
+            and vim.api.nvim_win_get_buf(refresh_winid) == refresh_bufnr
+        then
+            state.update_source(
+                refresh_bufnr, refresh_winid,
+                vim.api.nvim_win_get_cursor(refresh_winid), nil
+            )
+        end
         hud.clear(config)
         vim.notify(
             "tracker_hud error: "
