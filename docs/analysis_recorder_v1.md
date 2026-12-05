@@ -3,8 +3,8 @@
 The recorder is an opt-in consumer of existing cursor-time analysis and presentation.
 It must not run a second parser pass, claim runtime memory state, or infer missing
 facts. The in-memory snapshot constructor and explicit current-cursor capture API are
-available. No automatic capture, editor command, file output, upload, or range
-traversal is installed.
+available, with explicit local JSON export. No automatic capture, editor command,
+upload or range traversal is installed.
 
 ## Constructor
 
@@ -47,8 +47,8 @@ They are logical bounds, not precise Lua allocation or encoded file sizes.
 
 Plain maps with string keys, dense positive-integer lists, strings, booleans
 and finite numbers within the safe-integer magnitude are supported. Empty Lua
-tables retain their Lua representation; a future serialization layer must
-explicitly distinguish empty arrays from maps. Unsupported objects, cycles,
+tables retain their Lua representation; export applies the schema list policy
+below. Unsupported objects, cycles,
 mixed/sparse tables and over-budget inputs reject the entire snapshot.
 Shared references are copied independently. No partial successful snapshot,
 silent field removal, or stringification of unsupported values.
@@ -74,8 +74,38 @@ cursor changes which return to the same position. This API performs no cursor
 movement, source edits, recording retention or file writes, and is not called
 by ordinary refreshes.
 
+## Explicit local export (314)
+
+`require("tracker_hud.analysis_export").encode(snapshot, opts)` returns one
+deterministic compact UTF-8 JSON document with a final LF, or nil, reason.
+Map keys are sorted; section and record order is retained. The existing
+snapshot constructor revalidates the mutable input with its hard logical
+bounds. Unknown schema or unexpected envelope/section fields are rejected.
+Known lists (sections, records, rendered_lines) are arrays even when empty;
+other empty plain tables are objects, including empty targets. Nested empty
+table intent cannot be recovered from Lua v1 snapshots; nonempty dense lists
+are arrays. No absent optional text is invented. Numeric safe integers remain
+exact, and wide integer strings remain strings. Invalid UTF-8 is rejected.
+The encoded byte cap (including final LF) defaults to 8 MiB and can be lowered
+with max_output_bytes.
+
+`write(snapshot, path, opts)` exports an existing historical snapshot;
+`capture_current(path, config, opts)` invokes the revision-checked bridge once
+and exports its result. Both return {bytes = count} or nil, reason. The caller
+supplies an explicit ordinary filesystem filename; no directory creation,
+path expansion, automatic capture, append or overwrite. Use a trusted local
+directory. URI, UNC/device spellings, Windows reserved device names, trailing dot/space
+aliases and alternate stream syntax are rejected;
+the API cannot determine whether a mounted directory is backed by a network.
+Files are created exclusively, using owner-only mode where supported. Encode
+fully before creation, write once, flush and close; failures attempt to remove
+the new file and report cleanup failure explicitly. Not crash-atomic:
+another reader or interrupted process may observe partial bytes. Windows ACLs
+are determined by the OS and directory, not the POSIX mode. The caller is
+responsible for reviewing source material in exports before sharing.
+
 ## Next stages
 
-An explicitly requested local serialization/export path. A later range or
-word traversal needs cancellation, output limits, revision checking, and
-source window/cursor restoration. None of those behaviors is introduced here.
+Add remaining section projections and cross-language validation; explicit user
+commands and bounded range/word traversal require cancellation, cumulative
+output limits, revision checking and source window/cursor restoration.
