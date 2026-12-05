@@ -89,6 +89,13 @@ local function close_panel_if_source_window_closed(closed_winid)
 end
 
 local function update_hud(event_args)
+    -- Recorder owns temporary source positions; do not collect a second
+    -- context through an ordinary autocmd. Do not eagerly load the recorder.
+    local recorder = package.loaded["tracker_hud.analysis_range"]
+    if event_args and type(recorder) == "table"
+        and recorder.suppress_refresh() then
+        return
+    end
     local profile_token = nil
     local profile_finished = false
     local profile_updated = false

@@ -259,9 +259,8 @@ arbitrary external callbacks. Session JSON retains its existing v1 envelope;
 requested range metadata and diagnostic reason are currently returned
 separately, not persisted in JSON.
 
-This synchronous API is not wired to a user-facing command. Cancellation,
-cooperative scheduling and ordinary refresh coordination must be validated
-before interactive automated recording is exposed.
+This synchronous API is not wired to a user-facing command. See checkpoint 322
+for the opt-in cooperative path and ordinary refresh coordination.
 
 ## Internal native word traversal (321)
 
@@ -289,7 +288,39 @@ rejects changes to iskeyword, without reverting the user's option.
 No file output or user command is introduced. Motion is returned in info,
 not added to the existing session JSON schema.
 
+## Cooperative recording and cancellation (322)
+
+Both internal range APIs accept cooperate=true (default false). After an
+accepted sample, if another position is required and count capacity
+remains, restore the original cursor and view, process editor events via
+vim.wait (5 ms timeout, 1 ms polling), and then resume only if source and
+original view still match. Word traversal restores its saved native
+lookahead view before sampling the next position. No yield is performed
+after exact completion or an exhausted sample count. The return info adds
+yields for cooperative calls; session JSON is unchanged.
+
+analysis_range.cancel() requests cancellation of the active traversal and
+returns false if idle. A requested cancellation is observed at a sample
+boundary (or during the cooperative wait), retains accepted snapshots and
+seals cancelled after safe restoration. A wait interruption also requests
+cancellation. No stale cancellation is carried into a later request.
+A capture that is already running is not preempted. This remains a
+synchronous API with bounded cooperative event processing, not a
+background worker or a guarantee of interactive keyboard responsiveness.
+
+Ordinary TrackerHUD autocmd refreshes for the recorder-owned unchanged
+source are suppressed before context collection. At a parked original view,
+genuine source changes or navigation are not suppressed; an edited source,
+changed window/buffer or changed parked view aborts with no document and
+no stale restoration. Direct command refreshes, unrelated buffers, external
+callbacks and events arriving after cleanup are not globally blocked.
+No eventignore change, keymap or cancellation command is installed.
+The caller must avoid concurrent configuration, presentation or folding
+changes; only the existing source/target/keyword guards and parked view
+identity are established. Ordinary refresh is again available immediately
+after every exit, including failure.
+
 ## Next stages
 
-Cancellation/yield, refresh coordination, shared exclusive local session
-publication and integrated acceptance.
+Active recorder cost measurement, shared exclusive local session publication,
+public range/cancel commands and integrated acceptance.

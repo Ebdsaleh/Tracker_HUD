@@ -1,5 +1,5 @@
 -- Internal synchronous line/word-range recorder. Not a user command.
--- No filesystem output, event-loop yielding or actual HUD redraw requested.
+-- Optional cooperative event processing; no filesystem output or user command.
 local M = {}
 local registry = require("tracker_hud.adapters.registry")
 local sessions = require("tracker_hud.analysis_session")
@@ -72,10 +72,39 @@ local function restore(s)
 end
 
 local active = false
+local cancel_requested = false
+local refresh_source
+local parked = false
+local cancelled_marker = {}
+
+-- A request is scoped to the active traversal, never to a future session.
+function M.cancel()
+    if not active then return false end
+    cancel_requested = true
+    return true
+end
+
+local function original_view(s)
+    return at(s,s.cursor) and vim.deep_equal(vim.fn.winsaveview(),s.view)
+end
+
+-- Only automatic refreshes for the recorder-owned, unchanged source are
+-- suppressed. Genuine edits/navigation while parked retain the normal path.
+function M.suppress_refresh()
+    if not active or not refresh_source or not same_source(refresh_source) then
+        return false
+    end
+    return not parked or original_view(refresh_source)
+end
+
+local function check_cancel()
+    if cancel_requested then error(cancelled_marker,0) end
+end
+
 local function run(first, last, config, opts, words)
     check(plain(config) and plain(opts), "invalid range options")
     local allowed = {max_samples=true,max_output_bytes=true,
-        include_rendered_text=true,panel_width=true,inspect_mode=true}
+        include_rendered_text=true,panel_width=true,inspect_mode=true,cooperate=true}
     if words then allowed.motion = true end
     for key in pairs(opts) do check(allowed[key], "unknown range option") end
     local motion = "lines"
@@ -84,6 +113,9 @@ local function run(first, last, config, opts, words)
         if motion == nil then motion = "w" end
         check(motion == "w" or motion == "W","invalid word motion")
     end
+    check(opts.cooperate == nil or type(opts.cooperate) == "boolean",
+        "invalid range cooperative option")
+    local cooperate = opts.cooperate == true
     local width = opts.panel_width
     check(width == nil or integer(width,1,1000), "invalid range panel width")
     check(opts.include_rendered_text == nil
@@ -131,8 +163,33 @@ local function run(first, last, config, opts, words)
         check_motion()
         check(at(source,pos),"range source or cursor changed")
     end
+    -- Keep the user's original view visible whenever editor events can run.
+    -- If that view is no longer ours after yielding, do not restore over it.
+    local yields = 0
+    local function pause(next_pos)
+        check_cancel()
+        if not cooperate then return end
+        local next_view = next_pos and vim.fn.winsaveview()
+        restore(source)
+        parked = true
+        yields = yields + 1
+        local ready, why = vim.wait(5,function() return cancel_requested end,1)
+        check(same_source(source),"range source changed; restoration unsafe")
+        check(original_view(source),"range view changed during yield; restoration unsafe")
+        check_motion()
+        if not ready and why == -2 then cancel_requested = true end
+        check_cancel()
+        check(ready or why == -1,"range cooperative wait failed")
+        parked = false
+        if next_view then
+            vim.fn.winrestview(next_view)
+            check(at(source,next_pos),"range resume cursor mismatch")
+        end
+    end
     local covered = false
+    refresh_source = source
     local ok, problem = pcall(function()
+        check_cancel()
         if not words then
             for line=first,last do
                 check_motion()
@@ -140,6 +197,11 @@ local function run(first, last, config, opts, words)
                 local pos = {line,0}
                 vim.api.nvim_win_set_cursor(source.win,pos)
                 sample(pos)
+                check_cancel()
+                if line < last and cooperate then
+                    capacity()
+                    pause()
+                end
             end
             covered = true
             return
@@ -150,6 +212,7 @@ local function run(first, last, config, opts, words)
         vim.api.nvim_win_set_cursor(source.win,pos)
         while true do
             sample(pos)
+            check_cancel()
             -- Native movement respects the editor's word rules, including
             -- UTF-8 byte positions and empty-line stops. No user mapping.
             -- One lookahead is required to distinguish exact-cap completion
@@ -163,16 +226,24 @@ local function run(first, last, config, opts, words)
             end
             check(before(pos,next_pos),"word motion did not advance")
             capacity()
+            pause(next_pos)
             pos = next_pos
         end
     end)
     -- Restore before sealing complete. Even a failed capture may have moved
     -- the cursor. Never publish a document when restoration cannot be proven.
-    restore(source)
+    if parked then
+        check(same_source(source),"range source changed; restoration unsafe")
+        check(original_view(source),"range view changed during yield; restoration unsafe")
+    else
+        restore(source)
+    end
     local status = session.status()
     local final_status
     if status.status == "open" then
-        if ok and covered and status.sample_count > 0
+        if problem == cancelled_marker then
+            final_status = "cancelled"
+        elseif ok and covered and status.sample_count > 0
             and (words or status.sample_count == last-first+1) then
             final_status = "complete"
         else
@@ -184,7 +255,10 @@ local function run(first, last, config, opts, words)
     info.first_line,info.last_line = first,last
     info.restored = true
     if words then info.motion = motion end
-    if not ok then info.reason = tostring(problem) end
+    if cooperate then info.yields = yields end
+    if not ok then
+        info.reason = problem == cancelled_marker and "range cancelled" or tostring(problem)
+    end
     return payload,info
 end
 
@@ -195,8 +269,9 @@ local function capture_range(first,last,config,opts,words)
     if config == nil then config = {} end
     if opts == nil then opts = {} end
     active = true
+    cancel_requested = false
     local ok, payload, info = pcall(run,first,last,config,opts,words)
-    active = false
+    refresh_source, parked, cancel_requested, active = nil, false, false, false
     if not ok then return nil,payload end
     return payload,info
 end
