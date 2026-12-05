@@ -13,6 +13,13 @@ rem
 rem Test transcript:
 rem   %USERPROFILE%\Desktop\trackerHUD_test_results.txt
 
+rem ANSI foreground only; reset after each status line.
+rem The literal ESC below avoids a helper process or global console changes.
+set "TRACKER_HUD_ESC="
+set "TRACKER_HUD_ORANGE=%TRACKER_HUD_ESC%[38;2;255;165;0m"
+set "TRACKER_HUD_GREEN=%TRACKER_HUD_ESC%[92m"
+set "TRACKER_HUD_RESET=%TRACKER_HUD_ESC%[0m"
+
 pushd "%~dp0"
 if errorlevel 1 (
     echo [RED] Could not enter Tracker_HUD repository root.
@@ -34,15 +41,15 @@ if errorlevel 1 goto :lazy_fail
 echo.
 echo [Tracker_HUD] 3/3 Cumulative tests
 echo -----------------------------------
-echo Running tests silently...
-echo Results: %USERPROFILE%\Desktop\trackerHUD_test_results.txt
+echo %TRACKER_HUD_ORANGE%Running tests silently...%TRACKER_HUD_RESET%
+echo %TRACKER_HUD_ORANGE%Results: %USERPROFILE%\Desktop\trackerHUD_test_results.txt%TRACKER_HUD_RESET%
 
 call tests\run_tests.bat >nul 2>&1
 if errorlevel 1 goto :test_fail
 
 echo.
-echo [GREEN] Tracker_HUD full gate passed.
-echo Test results: %USERPROFILE%\Desktop\trackerHUD_test_results.txt
+echo %TRACKER_HUD_GREEN%[GREEN] Tracker_HUD full gate passed.%TRACKER_HUD_RESET%
+echo %TRACKER_HUD_GREEN%Test results: %USERPROFILE%\Desktop\trackerHUD_test_results.txt%TRACKER_HUD_RESET%
 
 popd
 exit /b 0
