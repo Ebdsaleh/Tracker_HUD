@@ -320,7 +320,32 @@ changes; only the existing source/target/keyword guards and parked view
 identity are established. Ordinary refresh is again available immediately
 after every exit, including failure.
 
+## Active recorder cost gate (323)
+
+The performance smoke uses a real C parser fixture, matched line, native w
+and native W positions, both records-only and text-inclusive options, and
+the same unchanged buffer and configuration. It compares four paths:
+ordinary context + section-model build (no recording projection), explicit
+manual capture + bounded session append, synchronous range, and cooperative
+range. The model-only reference is not an end-to-end ordinary HUD refresh:
+it excludes panel publication, normal refresh scheduling and hex display.
+The manual reference uses independently enumerated native positions.
+
+Warm each path, then take three timed trials with alternating path order.
+Require exact session bytes across all three recording paths for each
+motion/text combination, exactly one context/model/capture/encode per
+recorded position, no panel publication, no duplicate context work, and
+restoration of the original source view. The model-only reference has no
+capture/encode work. Report encoded snapshot bytes (including their LF),
+session bytes, wait counts, median/min/max elapsed time, inclusive capture
+and encode phase medians, and elapsed time spent inside vim.wait separately.
+Phase medians need not add to the total median; wait time is not CPU time.
+No wall-clock threshold or production instrumentation is introduced.
+The ordinary ASM workload remains a separate inactive-recorder gate.
+This fixture is not evidence of large-file throughput, other adapters,
+memory peak, interactive responsiveness or real filesystem performance.
+
 ## Next stages
 
-Active recorder cost measurement, shared exclusive local session publication,
-public range/cancel commands and integrated acceptance.
+Shared exclusive local session publication, public range/cancel commands
+and integrated acceptance.
