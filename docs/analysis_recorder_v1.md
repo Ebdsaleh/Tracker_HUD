@@ -63,8 +63,8 @@ configuration (or {}), optional panel_width (default 120, range 1–1000),
 optional inspect_mode and the snapshot options above. Initially it captures
 Source Memory (if available) and the existing Heap, Events and Warnings
 sections in model order. The optional scope projection below extends this
-coverage. Registers, Stack and exact final panel/Inspect presentation are not
-yet captured. The same build is used with or without
+coverage. Optional low-level capture is described below. Exact final
+panel/Inspect presentation is not captured. The same build is used with or without
 text; normal collector caches and section-model state can be updated.
 
 Window, buffer, changedtick, filetype, adapter object/name and byte cursor
@@ -142,8 +142,32 @@ not a hardcoded C/C++ section count. The live nearest-member-scope range
 selection is preserved, not replaced with a standalone depth-only view.
 No production semantic or capture changes are introduced by this checkpoint.
 
+## Optional low-level projection (317)
+
+Set include_low_level = true (strict boolean) to capture Registers and Stack
+when present in the actual section model. The ordered records are the existing
+context lookup records, not a replay of effects or a reading of machine state.
+Only a direct metadata.context reference to the source context itself is
+excluded from each lookup record. This implementation back-reference is not
+a semantic field; including it would introduce cycles and unrelated live
+context. Every other field is preserved and subject to the existing strict
+snapshot data validation. No generic cycle removal or lossy conversion.
+
+Registers are followed by the auxiliary registers_before_current_line group
+from the same context collection. It is source-inferred state before the
+current source line (not an arbitrary cursor-byte or runtime checkpoint);
+no rendered text is synthesized for it. Static architecture rows remain
+distinct from analysis rows. Exact integer strings, alias descriptors, partial
+masks, resolved flags, source provenance and stack depth transitions remain
+unchanged. Existing ASM source_memory_operands, when available, are captured
+as a separate auxiliary group before visible sections, retaining address
+certainty and execution_status without conflating them with C/C++ memory
+observations. All other groups retain their existing ordering and data.
+The original capture behavior remains the default. No renderer, collector,
+snapshot constructor or exporter changes are needed. This is source-time
+evidence only, not debugger state, and not a complete Inspect/diagram model.
+
 ## Next stages
 
-Add Registers/Stack projections and ASM capture validation; explicit user
-commands and bounded range/word traversal require cancellation, cumulative
-output limits, revision checking and source window/cursor restoration.
+Explicit user commands and bounded range/word traversal require cancellation,
+cumulative output limits, revision checking and source window/cursor restoration.

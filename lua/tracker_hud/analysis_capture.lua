@@ -52,6 +52,35 @@ end
 -- Source Memory is an auxiliary group, not a fabricated panel section.
 local record_groups = {heap = true, events = true, warnings = true}
 
+-- Lookup records can carry a direct back-reference to their live context.
+-- It is renderer plumbing, not evidence. Omit only this exact reference;
+-- preserve every other field for the snapshot constructor to validate.
+local function lookup_records(records, ctx)
+    check(type(records) == "table" and getmetatable(records) == nil,
+        "capture low-level records unavailable")
+    local result = {}
+    for key, record in pairs(records) do
+        check(type(record) == "table" and getmetatable(record) == nil,
+            "invalid capture low-level record")
+        local projected = {}
+        for field, value in pairs(record) do
+            if field == "metadata" and type(value) == "table"
+                and getmetatable(value) == nil and rawequal(value.context, ctx)
+            then
+                local metadata = {}
+                for name, item in pairs(value) do
+                    if name ~= "context" then metadata[name] = item end
+                end
+                projected.metadata = metadata
+            else
+                projected[field] = value
+            end
+        end
+        result[key] = projected
+    end
+    return result
+end
+
 local function capture(config, opts)
     check(type(config) == "table" and type(opts) == "table",
         "invalid capture options")
@@ -78,13 +107,24 @@ local function capture(config, opts)
     if ctx.source_memory_facts ~= nil then
         groups[#groups + 1] = {id = "source_memory", records = ctx.source_memory_facts}
     end
+    -- ASM operand observations are distinct from C/C++ memory facts and
+    -- are not a visible panel. Preserve their existing evidence vocabulary.
+    if opts.include_low_level == true and ctx.source_memory_operands ~= nil then
+        groups[#groups + 1] = {
+            id = "source_memory_operands", records = ctx.source_memory_operands,
+        }
+    end
     for _, section in ipairs(rendered) do
+        local low_level_group = opts.include_low_level == true
+            and (section.id == "registers" or section.id == "stack")
         local scope_group = opts.include_scope == true
             and (section.id == "scope" or section.id == "scope_members")
-        if record_groups[section.id] or scope_group then
+        if record_groups[section.id] or scope_group or low_level_group then
             local records
             if scope_group then
                 records = scope_records[section.id]
+            elseif low_level_group then
+                records = lookup_records(ctx[section.id], ctx)
             else
                 records = ctx[section.id]
             end
@@ -93,6 +133,12 @@ local function capture(config, opts)
             groups[#groups + 1] = {
                 id = section.id, records = records, rendered_lines = section.lines,
             }
+            if low_level_group and section.id == "registers" then
+                groups[#groups + 1] = {
+                    id = "registers_before_current_line",
+                    records = lookup_records(ctx.registers_before_current_line, ctx),
+                }
+            end
             if scope_group and section.id == "scope_members" then
                 groups[#groups + 1] = {
                     id = "scope_members_selection",
