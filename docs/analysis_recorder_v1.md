@@ -424,6 +424,48 @@ presentation, selection, folds or directory during capture. Failed or
 unsafe traversal produces no file. A safely cancelled prefix can be saved
 and is explicitly labelled cancelled, never complete.
 
-## Next stages
+## Live verification and integrated acceptance (326)
 
-Interactive cancellation verification and integrated acceptance.
+The public command gate at checkpoint 325 passed with isolated startup,
+actual C analysis and exact namespace registration checks. A separate
+interactive run under configured Neovim 0.12.2 on Windows confirmed
+four completed line samples, then physical Ctrl-C during a 128-line
+request. The interrupted request saved 39 accepted samples, reported
+cancelled, and restored the original view/source. Both exported JSON
+documents were independently decoded and checked for source identity,
+sequence, positions and text opt-in. This is a single live fixture,
+not proof of interrupt latency on every workload or platform. It does
+not establish interactive delivery of a second Ex command while busy.
+
+The integrated regression compares actual public Capture and Record
+commands under one setup across the built-in Lua, Python, C, C++ and ASM
+adapters. For each of lines, native w and native W, with text both off
+and on, independently enumerate the requested positions, capture each
+position to a new snapshot file, and assemble the documented v1 session
+envelope from those bytes. The published range session must match exactly.
+Require one context collection, section build, capture and encode per
+sample on each recording path, no panel rendering, exact source/view
+restoration and an idle cancellation guard. Each fixture uses real
+parser-backed source; no mocked semantic output or skipped adapter.
+The isolated test can append the standard Lazy nvim-treesitter install
+root when present to expose installed parser files, without loading
+startup configuration or downloading parsers. Missing required parsers
+fail the test. Runtime acceptance of this additional gate is pending.
+
+## Remaining limitations
+
+The recorder is source-time analysis, not an execution trace or a proof
+of allocation success, ownership, liveness or absence of leaks. A session
+does not contain a source file path or stable content hash, nor the full
+source buffer, presentation state history, or exact terminal panel.
+Recorded data can still contain sensitive source evidence: review before
+sharing. Default bounds may cut a long request short. Cooperative waits
+are not guaranteed to take exactly their nominal duration. No memory
+peak or broad interactive responsiveness claim is made. No automatic
+output, network service or new keymap is part of this implementation.
+
+The original infrastructure campaign and public command gate are accepted.
+Close the integrated gate only after its independent runtime result,
+cumulative suite and ordinary ASM profile all pass. Future enhancements
+may include configurable recording budgets, better cooperative scheduling,
+interactive progress and richer export identity, with separate contracts.

@@ -34,8 +34,8 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [Tracker_HUD] Running 325 tests...
->> "%TRACKER_HUD_RESULTS%" echo [Tracker_HUD] Running 325 tests...
+echo [Tracker_HUD] Running 326 tests...
+>> "%TRACKER_HUD_RESULTS%" echo [Tracker_HUD] Running 326 tests...
 >> "%TRACKER_HUD_RESULTS%" echo.
 
 call :run_none "tests/architecture_registry_smoke.lua"
@@ -688,9 +688,11 @@ call :run_none "tests/analysis_session_publication_smoke.lua"
 if errorlevel 1 goto :fail
 call :run_none "tests/analysis_record_command_smoke.lua"
 if errorlevel 1 goto :fail
+call :run_none "tests/analysis_record_integration_smoke.lua"
+if errorlevel 1 goto :fail
 
-echo [GREEN] Tracker_HUD test suite passed: 325/325
->> "%TRACKER_HUD_RESULTS%" echo [GREEN] Tracker_HUD test suite passed: 325/325
+echo [GREEN] Tracker_HUD test suite passed: 326/326
+>> "%TRACKER_HUD_RESULTS%" echo [GREEN] Tracker_HUD test suite passed: 326/326
 echo.
 echo [Tracker_HUD] Results saved to:
 echo   %TRACKER_HUD_RESULTS%
