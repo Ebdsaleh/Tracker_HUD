@@ -3,8 +3,8 @@
 The recorder is an opt-in consumer of existing cursor-time analysis and presentation.
 It must not run a second parser pass, claim runtime memory state, or infer missing
 facts. The in-memory snapshot constructor and explicit current-cursor capture API are
-available, with explicit local JSON export and a manual editor command.
-No automatic capture, upload or range traversal is installed.
+available, with explicit local JSON export, a manual editor command and
+explicit line/word range recording. No automatic capture or upload is installed.
 
 ## Constructor
 
@@ -450,7 +450,14 @@ parser-backed source; no mocked semantic output or skipped adapter.
 The isolated test can append the standard Lazy nvim-treesitter install
 root when present to expose installed parser files, without loading
 startup configuration or downloading parsers. Missing required parsers
-fail the test. Runtime acceptance of this additional gate is pending.
+fail the test. Runtime acceptance of this additional gate passed on Windows on 2026-12-05
+at b027c9f: 5 adapters, 30 exact file-parity cases, 174 paired samples
+(348 captures across both paths), 3,496,620 bytes of session output.
+The independent frontier matched the cumulative test output; all 326
+unique tests passed and the ordinary nine-refresh ASM profile passed.
+All 14 tracked deterministic scope-member work counters remained unchanged;
+the six C/C++ campaign work rows and 24 C recorder work rows also matched
+their accepted baselines. These are fixture-specific measurements.
 
 ## Remaining limitations
 
@@ -465,7 +472,9 @@ peak or broad interactive responsiveness claim is made. No automatic
 output, network service or new keymap is part of this implementation.
 
 The original infrastructure campaign and public command gate are accepted.
-Close the integrated gate only after its independent runtime result,
-cumulative suite and ordinary ASM profile all pass. Future enhancements
+The integrated gate is accepted at b027c9f. Analysis Recorder v1's
+initial campaign is closed at that tested baseline, not a claim of
+complete adapter semantics or a general release certification.
+Future enhancements
 may include configurable recording budgets, better cooperative scheduling,
 interactive progress and richer export identity, with separate contracts.
