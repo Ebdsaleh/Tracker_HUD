@@ -50,14 +50,22 @@ function M.new(opts)
         return nil, reason
     end
 
+    -- Check the count before moving or collecting another source position.
+    -- This seals only when another sample is requested, not on exact completion.
+    function session.check_capacity()
+        if terminal then return nil, "session closed" end
+        if #entries >= max_samples then
+            return stop("limit_reached", "session sample limit reached")
+        end
+        return true
+    end
+
     -- Rejections seal the accepted prefix: a failed or capped recording
     -- cannot subsequently be presented as a complete recording.
     function session.append(value)
-        if terminal then return nil, "session closed" end
+        local available, reason = session.check_capacity()
+        if not available then return nil, reason end
         local sequence = #entries + 1
-        if sequence > max_samples then
-            return stop("limit_reached", "session sample limit reached")
-        end
         local opening = (sequence > 1 and "," or "")
             ..'{"sequence":'..sequence..',"snapshot":'
         local remaining = max_bytes - bytes - #opening - 1

@@ -231,7 +231,39 @@ promotion to complete is allowed. The session retains encoded strings rather
 than mutable snapshots; final assembly can temporarily allocate additional
 memory. These are encoded-size limits, not exact Lua heap bounds.
 
+## Internal line-range traversal (320)
+
+`require("tracker_hud.analysis_range").capture_lines(first,last,config,opts)`
+is an explicit synchronous internal API for the current normal source buffer.
+The inclusive one-based range must be in bounds and ascending. Sample byte
+column zero on every line, including empty lines. Both record projections
+are enabled; optional include_rendered_text (boolean), panel_width and
+inspect_mode are forwarded; max_samples and max_output_bytes are session
+limits. The caller supplies the active config. A count-cap preflight on the
+session seals limit_reached before an excess capture or cursor movement.
+Byte caps still require a bounded candidate capture/encode.
+
+Return session JSON and status info (including first_line, last_line,
+restored and a failure reason if applicable), or nil, reason. Complete
+requires every requested position accepted and successful restoration.
+Source window/buffer, revision, filetype and adapter identity are checked
+throughout; the bridge checks each individual position. Nested traversal is
+rejected. Restore winsaveview and cursor on complete, count/byte limit or
+capture failure if the same unedited source window is still current. If the
+source was edited, replaced, closed, or focus changed, do not steal focus or
+apply a stale view: return nil with a restoration diagnostic and no document.
+No source edits, eventignore changes, actual panel redraw or file output are
+requested. Ordinary collector and renderer caches can still change. This
+does not guarantee preservation of every UI/option/adapter state or suppress
+arbitrary external callbacks. Session JSON retains its existing v1 envelope;
+requested range metadata and diagnostic reason are currently returned
+separately, not persisted in JSON.
+
+This synchronous API is not wired to a user-facing command. Cancellation,
+cooperative scheduling and ordinary refresh coordination must be validated
+before interactive automated recording is exposed.
+
 ## Next stages
 
-Explicit bounded range traversal, shared exclusive local session publication,
-word movement, cancellation, yield and source window/cursor restoration.
+Word movement, cancellation/yield, refresh coordination, shared exclusive
+local session publication and integrated acceptance.
