@@ -686,7 +686,7 @@ call :run_none "tests/analysis_recorder_performance_smoke.lua"
 if errorlevel 1 goto :fail
 call :run_none "tests/analysis_session_publication_smoke.lua"
 if errorlevel 1 goto :fail
-call :run_config "tests/analysis_record_command_smoke.lua"
+call :run_none "tests/analysis_record_command_smoke.lua"
 if errorlevel 1 goto :fail
 
 echo [GREEN] Tracker_HUD test suite passed: 325/325

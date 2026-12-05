@@ -1,4 +1,5 @@
 -- Checkpoint 325: actual namespaced Ex range and cancellation commands.
+-- Run with -u NONE: own setup and real C parser, no installed startup copy.
 local function run()
     dofile("tests/test_runtime.lua").use_working_tree()
     local tracker=require("tracker_hud")
@@ -21,6 +22,19 @@ local function run()
         local n=assert(notices[#notices])
         assert(n.level==level and n.message:find(fragment,1,true),n.message)
     end
+    -- Check exact registered names, not the command abbreviation resolver.
+    local function commands(prefix, present)
+        local registered=vim.api.nvim_get_commands({builtin=false})
+        for _,suffix in ipairs({"Record","RecordCancel","Capture"}) do
+            local name=prefix..suffix
+            local actual=registered[name]~=nil
+            print("OBSERVED command registration: "..name.." registered="..tostring(actual)
+                .." exists="..tostring(vim.fn.exists(":"..name)))
+            assert(actual==present,"exact command registration mismatch: "..name
+                .." expected="..tostring(present).." actual="..tostring(actual)
+                .." setup_source="..tostring(debug.getinfo(tracker.setup,"S").source))
+        end
+    end
     local function setup(prefix)
         tracker.setup({namespace={prefix=prefix},keymaps={enabled=false},
             visual_language={mode="plain"},analysis={source_evidence_review=true}})
@@ -28,8 +42,8 @@ local function run()
     end
     local ok,err=pcall(function()
         setup("Hud")
-        assert(vim.fn.exists(":HudRecord")==2 and vim.fn.exists(":HudRecordCancel")==2
-            and vim.fn.exists(":HudCapture")==2)
+        print("OBSERVED command setup source: "..tostring(debug.getinfo(tracker.setup,"S").source))
+        commands("Hud",true)
         assert(not package.loaded["tracker_hud.analysis_range"]
             and not package.loaded["tracker_hud.analysis_file"])
         vim.cmd("HudRecordCancel")
@@ -162,9 +176,8 @@ local function run()
 
             -- Reconfiguration occurs only while idle.
             setup("Tutor")
-            assert(vim.fn.exists(":HudRecord")==0 and vim.fn.exists(":HudRecordCancel")==0
-                and vim.fn.exists(":TutorRecord")==2 and vim.fn.exists(":TutorRecordCancel")==2
-                and vim.fn.exists(":TutorCapture")==2)
+            commands("Hud",false)
+            commands("Tutor",true)
             context_before=state.source_context
             inspect_before=inspect.get_mode()
             view=vim.fn.winsaveview()
@@ -178,8 +191,8 @@ local function run()
             vim.api.nvim_set_current_buf(buf)
             vim.api.nvim_buf_delete(special,{force=true})
             setup("Hud")
-            assert(vim.fn.exists(":TutorRecord")==0 and vim.fn.exists(":TutorRecordCancel")==0
-                and vim.fn.exists(":HudRecord")==2 and vim.fn.exists(":HudRecordCancel")==2)
+            commands("Tutor",false)
+            commands("Hud",true)
             print("PASS namespace lifecycle, idle cancellation, invalid requests and special-buffer rejection")
         end
         local passed,problem=pcall(exercise)
