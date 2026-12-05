@@ -196,7 +196,42 @@ through the normal namespace lifecycle; no keymap, refresh hook, retention
 or automatic file output is added. The capture remains a fresh section-model
 snapshot, not an exact final panel or debugger trace.
 
+## Bounded recording session (319)
+
+`require("tracker_hud.analysis_session").new(opts)` creates an explicit,
+independent in-memory session (or nil, reason). Use session.append(snapshot)
+to accept an already captured snapshot, session.status() to inspect progress,
+and session.finish("complete" | "cancelled" | "failed") to seal it and return
+the deterministic JSON document plus {status, sample_count, bytes}.
+finish() defaults to complete when open, or returns the already sealed
+document. An empty session cannot complete. Explicit cancellation/failure
+can preserve an empty or partial prefix. No editor traversal or filesystem
+publication is introduced by this module.
+
+The envelope is tracker_hud.analysis_session v1 with samples (always an
+array), sample_count and terminal status. Each sample contains a one-based
+sequence and the unmodified deterministic snapshot-v1 JSON object (excluding
+its standalone trailing LF). Sequences express collection order, not runtime
+execution or a promise of monotonic cursor positions. Repeated/backward
+positions are permitted. The first accepted snapshot establishes buffer ID,
+changedtick, filetype, adapter name and target descriptors; all later
+snapshots must match those values. These are local source identities, not
+file fingerprints or guarantees of unchanged external configuration.
+Existing per-snapshot limits and UTF-8 validation remain in force.
+
+Default limits are 128 samples and 16 MiB cumulative encoded bytes; hard
+ceilings are 1024 samples and 64 MiB. Lower these with max_samples and
+max_output_bytes. The latter includes the envelope, sequence wrappers,
+separators, terminal status, count and LF. Reserve space for the longest
+terminal status before accepting each sample. This conservatively may stop
+before an otherwise shorter complete document would exceed the cap.
+Snapshot rejection or source/target mismatch seals the accepted prefix as
+failed; cumulative limits seal it as limit_reached. No further append or
+promotion to complete is allowed. The session retains encoded strings rather
+than mutable snapshots; final assembly can temporarily allocate additional
+memory. These are encoded-size limits, not exact Lua heap bounds.
+
 ## Next stages
 
-Bounded recording sessions and range/word traversal require cancellation,
-cumulative output limits, revision checking and source window/cursor restoration.
+Explicit bounded range traversal, shared exclusive local session publication,
+word movement, cancellation, yield and source window/cursor restoration.
