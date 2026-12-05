@@ -4197,6 +4197,36 @@ function M.build(context, opts)
         ] = line.spans
     end
 
+    -- Explicit recorder consumer only: return the exact enriched member
+    -- list used by this build, not a second selection or resolution pass.
+    if opts.capture_scope_records == true then
+        local scope_records = {}
+        -- Context stores innermost first; Scope renders outermost first.
+        for i = #(context.scopes or {}), 1, -1 do
+            local entry = context.scopes[i]
+            local construct = entry.construct or {}
+            local metadata = construct.metadata or {}
+            scope_records[#scope_records + 1] = {
+                label = entry.label,
+                raw_label = entry.raw_label,
+                kind = entry.kind,
+                node_type = entry.node_type,
+                start_line = entry.start_line,
+                end_line = entry.end_line,
+                name = construct.name,
+                signature = construct.signature,
+                adapter = metadata.adapter,
+                range_strategy = metadata.range_strategy,
+            }
+        end
+        return sections, {
+            scope = scope_records,
+            scope_members = scope_members,
+            scope_members_selection = {
+                { show_all = show_all_scope_members },
+            },
+        }
+    end
     return sections
 end
 

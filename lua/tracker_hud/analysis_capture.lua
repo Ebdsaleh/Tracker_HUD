@@ -64,23 +64,41 @@ local function capture(config, opts)
     local renderer = require("tracker_hud.hud_sections")
     local ctx = context.get_cursor_context(s.buf, config)
     check_context(ctx, s)
-    local rendered = renderer.build(ctx, {
+    local rendered, scope_records = renderer.build(ctx, {
         panel_width = width, config = config, inspect_mode = opts.inspect_mode,
+        capture_scope_records = opts.include_scope == true,
     })
     check_context(ctx, s)
     check(type(rendered) == "table", "capture section model unavailable")
+    if opts.include_scope == true then
+        check(type(scope_records) == "table", "capture scope projection unavailable")
+    end
 
     local groups = {}
     if ctx.source_memory_facts ~= nil then
         groups[#groups + 1] = {id = "source_memory", records = ctx.source_memory_facts}
     end
     for _, section in ipairs(rendered) do
-        if record_groups[section.id] then
-            check(type(ctx[section.id]) == "table", "capture section records unavailable")
+        local scope_group = opts.include_scope == true
+            and (section.id == "scope" or section.id == "scope_members")
+        if record_groups[section.id] or scope_group then
+            local records
+            if scope_group then
+                records = scope_records[section.id]
+            else
+                records = ctx[section.id]
+            end
+            check(type(records) == "table", "capture section records unavailable")
             check(type(section.lines) == "table", "capture section text unavailable")
             groups[#groups + 1] = {
-                id = section.id, records = ctx[section.id], rendered_lines = section.lines,
+                id = section.id, records = records, rendered_lines = section.lines,
             }
+            if scope_group and section.id == "scope_members" then
+                groups[#groups + 1] = {
+                    id = "scope_members_selection",
+                    records = scope_records.scope_members_selection,
+                }
+            end
         end
     end
     check(#groups > 0, "capture record groups unavailable")

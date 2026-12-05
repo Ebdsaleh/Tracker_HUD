@@ -62,8 +62,9 @@ last-render context or render an actual panel. The caller supplies the active
 configuration (or {}), optional panel_width (default 120, range 1–1000),
 optional inspect_mode and the snapshot options above. Initially it captures
 Source Memory (if available) and the existing Heap, Events and Warnings
-sections in model order. Other HUD sections and exact final panel/Inspect
-presentation are not yet captured. The same build is used with or without
+sections in model order. The optional scope projection below extends this
+coverage. Registers, Stack and exact final panel/Inspect presentation are not
+yet captured. The same build is used with or without
 text; normal collector caches and section-model state can be updated.
 
 Window, buffer, changedtick, filetype, adapter object/name and byte cursor
@@ -103,6 +104,30 @@ the new file and report cleanup failure explicitly. Not crash-atomic:
 another reader or interrupted process may observe partial bytes. Windows ACLs
 are determined by the OS and directory, not the POSIX mode. The caller is
 responsible for reviewing source material in exports before sharing.
+
+## Optional scope projection (315)
+
+Set include_scope = true on capture_current (or export.capture_current) to
+include Scope and Scope Members if present in the section-model order. The
+default remains the original four-group capture; only a strict boolean true
+enables the extension. The existing renderer build returns a second value
+only on explicit capture_scope_records = true, containing the exact selected,
+symbol-enriched member records passed to the tree builder and the Show All
+state sampled for that build. No second enrichment or parser pass.
+
+Scope records are outermost-to-innermost projections of existing context
+entries: label, raw_label, kind, node_type, start_line, end_line, construct
+name/signature, and existing adapter/range_strategy metadata when present.
+Adapter declaration tables are deliberately not serialized as observations.
+Global scope has an empty record list (optional rendered text retains its
+label). Scope Members preserves the enriched records, including identities,
+ownership, source ranges, lexical/structural/annotation paths and value
+labels. A separate auxiliary scope_members_selection group follows Scope
+Members and contains one record {show_all = boolean}, even for an empty
+selection. This is selection provenance, not a visible HUD section.
+Neither scope group is inferred from the rendered strings. Record order and
+optional section-model lines are preserved. Snapshot v1 and exporter remain
+unchanged. Ordinary renderer calls do not construct the extra projection.
 
 ## Next stages
 
