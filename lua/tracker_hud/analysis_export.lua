@@ -129,63 +129,18 @@ function M.encode(value, opts)
     return result
 end
 
-local function valid_path(path)
-    if type(path) ~= "string" or path == "" or #path > 4096
-        or path:find("[%z\1-\31]") or path:find("^%s*$")
-        or path:match("^[/\\][/\\]") or path:match("[/\\]$")
-    then return false end
-    -- Reject URI, device/UNC spellings and alternate data streams.
-    -- Allow an ordinary Windows drive prefix, not arbitrary colons.
-    local rest = path:gsub("^%a:[/\\]", "", 1)
-    if rest:find(":", 1, true) then return false end
-    -- Reject Windows reserved device names and normalization aliases even
-    -- on other hosts, keeping exported filenames portable.
-    for component in rest:gmatch("[^/\\]+") do
-        if component ~= "." and component ~= ".." then
-            if component:find("[%. ]$") then return false end
-            local stem = component:match("^[^.]+") or ""
-            stem = stem:gsub(" +$", ""):upper()
-            if stem == "CON" or stem == "PRN" or stem == "AUX" or stem == "NUL"
-                or stem == "CONIN$" or stem == "CONOUT$"
-                or stem:match("^COM[1-9]$") or stem:match("^LPT[1-9]$")
-                or stem == "COM¹" or stem == "COM²" or stem == "COM³"
-                or stem == "LPT¹" or stem == "LPT²" or stem == "LPT³"
-            then return false end
-        end
-    end
-    return true
-end
-
--- Encode completely before opening. Exclusive create protects existing files.
--- A failed write/flush/close attempts removal of only the newly created file.
--- This is not crash-atomic publication; an interrupted process may leave a file.
+-- Encode completely before opening the shared exclusive local writer.
 function M.write(value, path, opts)
-    if not valid_path(path) then return nil, "invalid export path" end
+    local file = require("tracker_hud.analysis_file")
+    if not file.valid_path(path) then return nil, "invalid export path" end
     local payload, reason = M.encode(value, opts)
     if not payload then return nil, reason end
-    local uv = vim.uv or vim.loop
-    local opened, fd = pcall(uv.fs_open, path, "wx", 384)
-    if not opened or not fd then return nil, "export exclusive create failed" end
-    local ok, result = pcall(function()
-        local written = uv.fs_write(fd, payload, 0)
-        check(written == #payload, "export write failed")
-        check(uv.fs_fsync(fd), "export flush failed")
-        return {bytes=written}
-    end)
-    local closed, close_result = pcall(uv.fs_close, fd)
-    if not ok or not closed or not close_result then
-        local removed, removed_result = pcall(uv.fs_unlink, path)
-        if not removed or not removed_result then
-            return nil, "export failed; partial file cleanup failed"
-        end
-        return nil, ok and "export close failed" or result
-    end
-    return result
+    return file.write(path, payload)
 end
 
 -- One explicit capture followed by export; no second context/model build.
 function M.capture_current(path, config, opts)
-    if not valid_path(path) then return nil, "invalid export path" end
+    if not require("tracker_hud.analysis_file").valid_path(path) then return nil, "invalid export path" end
     local value, reason = require("tracker_hud.analysis_capture").capture_current(config, opts)
     if not value then return nil, reason end
     return M.write(value, path, opts)

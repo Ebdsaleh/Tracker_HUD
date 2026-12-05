@@ -1,5 +1,5 @@
 -- Explicit bounded recording session. Retain validated encoded snapshots,
--- never live contexts or caller-owned tables. No cursor or filesystem work.
+-- never live contexts or caller-owned tables. Explicit sealed-file publication only.
 local M = {}
 local MAX_SAMPLES = 1024
 local MAX_BYTES = 64 * 1024 * 1024
@@ -113,7 +113,7 @@ function M.new(opts)
 
     -- Explicit terminal publication; no implicit complete status on limits.
     -- Repeated finish without a status returns the same immutable document.
-    function session.finish(status)
+    local function finish(status)
         if status ~= nil and (type(status) ~= "string" or not statuses[status]
             or status == "limit_reached") then
             return nil, "invalid session finish status"
@@ -129,6 +129,19 @@ function M.new(opts)
         end
         local payload = PREFIX .. table.concat(entries) .. suffix(#entries,terminal)
         return payload, {status=terminal,sample_count=#entries,bytes=#payload}
+    end
+    session.finish = finish
+
+    -- Only the closure-owned sealed document can be published, never caller
+    -- supplied raw JSON or an implicitly completed open session.
+    function session.write(path)
+        local file = require("tracker_hud.analysis_file")
+        if not file.valid_path(path) then return nil, "invalid export path" end
+        if not terminal then return nil, "session not sealed" end
+        local payload, info = finish()
+        local result, reason = file.write(path, payload)
+        if not result then return nil, reason end
+        return info
     end
     return session
 end

@@ -345,7 +345,43 @@ The ordinary ASM workload remains a separate inactive-recorder gate.
 This fixture is not evidence of large-file throughput, other adapters,
 memory peak, interactive responsiveness or real filesystem performance.
 
+## Explicit local session publication (324)
+
+The snapshot exporter and recording session now share one internal
+exclusive local-file sink. Existing snapshot APIs, error strings and
+8 MiB snapshot limits remain intact. The internal sink is not a public
+arbitrary JSON writer. Ordinary refreshes do not load it.
+
+After sealing a session with finish(), call session.write(path) to publish
+its closure-owned deterministic bytes. An open session is rejected, not
+implicitly completed. Explicitly sealed complete, cancelled, failed and
+limit_reached documents are supported, including empty cancelled/failed
+prefixes. Return terminal status, sample_count and bytes, or nil, reason.
+A failed write leaves the sealed session available for an explicit retry
+to a new destination. Caller-provided JSON is never accepted.
+
+analysis_range.write_lines(first,last,path,config,opts) and
+write_words(first,last,path,config,opts) provide explicit local publication
+of the existing range traversal. Invalid lexical paths are rejected before
+capture; no file is opened until traversal, encoding and safe original
+view restoration finish. Complete, cancelled and limit_reached are
+published with their actual terminal status; failed traversal or unsafe
+restoration returns nil, reason without creating a file. A changed working
+directory at the publication boundary also rejects the request (including
+absolute destinations); the caller must keep directory state stable.
+No second capture or encode. Return the range info on successful
+publication, or nil, reason. An existing file is never overwritten, even
+by a partial recording; an existing destination is detected at exclusive
+creation, not promised to avoid analysis work.
+
+The shared sink retains the snapshot path restrictions, explicit filename,
+trusted local directory requirement, exclusive create, owner-only POSIX
+mode, exact write, flush, close, and attempted cleanup on failure. The
+session hard limit is 64 MiB; no directory creation, append, overwrite,
+path expansion, upload, crash atomicity or hostile-directory race
+protection is claimed. These APIs remain synchronous and internal; no
+user-facing range/cancel command or automatic output is introduced.
+
 ## Next stages
 
-Shared exclusive local session publication, public range/cancel commands
-and integrated acceptance.
+Public range/cancel commands and integrated acceptance.

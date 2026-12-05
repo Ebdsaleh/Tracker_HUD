@@ -1,5 +1,5 @@
 -- Internal synchronous line/word-range recorder. Not a user command.
--- Optional cooperative event processing; no filesystem output or user command.
+-- Optional cooperative event processing and explicit local publication; no user command.
 local M = {}
 local registry = require("tracker_hud.adapters.registry")
 local sessions = require("tracker_hud.analysis_session")
@@ -101,7 +101,8 @@ local function check_cancel()
     if cancel_requested then error(cancelled_marker,0) end
 end
 
-local function run(first, last, config, opts, words)
+local function run(first, last, config, opts, words, path)
+    local cwd = path and vim.fn.getcwd()
     check(plain(config) and plain(opts), "invalid range options")
     local allowed = {max_samples=true,max_output_bytes=true,
         include_rendered_text=true,panel_width=true,inspect_mode=true,cooperate=true}
@@ -259,18 +260,31 @@ local function run(first, last, config, opts, words)
     if not ok then
         info.reason = problem == cancelled_marker and "range cancelled" or tostring(problem)
     end
+    if path then
+        -- Never publish a failed traversal as a successful file operation.
+        -- Cancelled and capped prefixes remain explicitly labelled in JSON.
+        if info.status == "failed" then
+            return nil, info.reason or "range failed"
+        end
+        if vim.fn.getcwd() ~= cwd then
+            return nil, "range working directory changed"
+        end
+        local result, reason = require("tracker_hud.analysis_file").write(path,payload)
+        if not result then return nil,reason end
+        return info
+    end
     return payload,info
 end
 
 -- Returns session JSON + status info, or nil + reason for invalid requests
 -- or unsafe restoration. A partial document is never labelled complete.
-local function capture_range(first,last,config,opts,words)
+local function capture_range(first,last,config,opts,words,path)
     if active then return nil,"range already active" end
     if config == nil then config = {} end
     if opts == nil then opts = {} end
     active = true
     cancel_requested = false
-    local ok, payload, info = pcall(run,first,last,config,opts,words)
+    local ok, payload, info = pcall(run,first,last,config,opts,words,path)
     refresh_source, parked, cancel_requested, active = nil, false, false, false
     if not ok then return nil,payload end
     return payload,info
@@ -282,6 +296,24 @@ end
 
 function M.capture_words(first,last,config,opts)
     return capture_range(first,last,config,opts,true)
+end
+
+-- Explicit file publication. No filesystem operation until safe restoration
+-- and complete encoding; an invalid path is rejected before traversal.
+local function write_range(first,last,path,config,opts,words)
+    if active then return nil,"range already active" end
+    if not require("tracker_hud.analysis_file").valid_path(path) then
+        return nil,"invalid export path"
+    end
+    return capture_range(first,last,config,opts,words,path)
+end
+
+function M.write_lines(first,last,path,config,opts)
+    return write_range(first,last,path,config,opts,false)
+end
+
+function M.write_words(first,last,path,config,opts)
+    return write_range(first,last,path,config,opts,true)
 end
 
 return M
