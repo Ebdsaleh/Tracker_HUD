@@ -2,9 +2,9 @@
 
 The recorder is an opt-in consumer of existing cursor-time analysis and presentation.
 It must not run a second parser pass, claim runtime memory state, or infer missing
-facts. This checkpoint introduces only the in-memory snapshot constructor.
-No automatic capture, editor command, file output, upload, or range traversal
-is installed.
+facts. The in-memory snapshot constructor and explicit current-cursor capture API are
+available. No automatic capture, editor command, file output, upload, or range
+traversal is installed.
 
 ## Constructor
 
@@ -53,9 +53,29 @@ mixed/sparse tables and over-budget inputs reject the entire snapshot.
 Shared references are copied independently. No partial successful snapshot,
 silent field removal, or stringification of unsupported values.
 
+## Explicit capture bridge (313)
+
+`require('tracker_hud.analysis_capture').capture_current(config, opts)` returns
+a snapshot or nil, reason. It runs one standard context collection and one
+section-model build for the current source window; it does not reuse a stale
+last-render context or render an actual panel. The caller supplies the active
+configuration (or {}), optional panel_width (default 120, range 1–1000),
+optional inspect_mode and the snapshot options above. Initially it captures
+Source Memory (if available) and the existing Heap, Events and Warnings
+sections in model order. Other HUD sections and exact final panel/Inspect
+presentation are not yet captured. The same build is used with or without
+text; normal collector caches and section-model state can be updated.
+
+Window, buffer, changedtick, filetype, adapter object/name and byte cursor
+are checked before analysis and after context, section build and snapshot
+construction. An unavailable or position-mismatched context fails closed.
+These guards detect changed state at the boundaries, not arbitrary transient
+cursor changes which return to the same position. This API performs no cursor
+movement, source edits, recording retention or file writes, and is not called
+by ordinary refreshes.
+
 ## Next stages
 
-A revision-checked capture bridge at the existing context/renderer boundary,
-then an explicitly requested local serialization/export path. A later range or
+An explicitly requested local serialization/export path. A later range or
 word traversal needs cancellation, output limits, revision checking, and
 source window/cursor restoration. None of those behaviors is introduced here.
