@@ -98,16 +98,33 @@ local function run()
             end
             assert(notice.message:find("exclusive create failed",1,true),notice.message)
         end
-        local buf=vim.api.nvim_get_current_buf()
-        vim.bo[buf].buftype=""
-        vim.api.nvim_buf_set_lines(buf,0,-1,false,{
+        -- Configured Neovim may start in a nonmodifiable dashboard or HUD.
+        -- Own a new normal source buffer; never repurpose the startup buffer.
+        local function source_buffer(lang,lines,pos)
+            local buf=vim.api.nvim_create_buf(false,true)
+            vim.bo[buf].buftype=""
+            vim.bo[buf].modifiable=true
+            vim.api.nvim_buf_set_lines(buf,0,-1,false,lines)
+            vim.api.nvim_set_current_buf(buf)
+            vim.bo[buf].filetype=lang
+            assert(vim.api.nvim_get_current_buf()==buf
+                and vim.bo[buf].buftype==""
+                and vim.bo[buf].modifiable
+                and not vim.b[buf].tracker_hud_panel
+                and not require("tracker_hud.hud").is_panel_buffer(buf),
+                "fixture did not acquire its own source buffer")
+            vim.api.nvim_win_set_cursor(0,pos)
+            return buf
+        end
+        local startup=vim.api.nvim_get_current_buf()
+        local buf=source_buffer("c",{
             "void example(void *ptr) {",
             "    ptr = malloc(16);",
             "    free(ptr);",
             "}",
-        })
-        vim.bo[buf].filetype="c"
-        vim.api.nvim_win_set_cursor(0,{3,4})
+        },{3,4})
+        assert(buf~=startup,"fixture reused startup buffer")
+        print("PASS dedicated modifiable C source fixture")
         local path=(dir.."/c snapshot.json"):gsub("\\","/")
         local s,payload=invoke("Hud",path,false,true)
         assert(s.source.adapter=="c" and #group(s,"source_memory").records==2
@@ -118,12 +135,12 @@ local function run()
         print("PASS manual capture literal filename, active config and exclusive create")
         setup("Tutor")
         assert(vim.fn.exists(":HudCapture")==0 and vim.fn.exists(":TutorCapture")==2)
-        vim.api.nvim_buf_set_lines(buf,0,-1,false,{
+        local asm_buf=source_buffer("asm",{
             "bits 64","mov rax, 42","push rax","pop rdx","mov rbp, 0x1000",
             "mov rdi, [rbp + 8]",
-        })
-        vim.bo[buf].filetype="asm"
-        vim.api.nvim_win_set_cursor(0,{6,0})
+        },{6,0})
+        assert(asm_buf~=buf and asm_buf~=startup,"fixture reused source buffer")
+        print("PASS dedicated modifiable ASM source fixture")
         local asm_path=(dir.."/asm with text.json"):gsub("\\","/")
         local asm,bytes=invoke("Tutor",asm_path,true,true)
         assert(asm.source.adapter=="asm" and #group(asm,"registers").records==50
@@ -134,19 +151,24 @@ local function run()
         print("PASS combined scope/low-level capture and optional section-model text")
         local rejected=(dir.."/rejected.json"):gsub("\\","/")
         local n,c,b=captures,collections,builds
-        vim.bo[buf].buftype="nofile"
+        local special=vim.api.nvim_create_buf(false,true)
+        vim.api.nvim_set_current_buf(special)
+        assert(vim.bo[special].buftype=="nofile")
         vim.cmd("TutorCapture "..rejected)
         assert(notices[#notices].level==vim.log.levels.WARN
             and notices[#notices].message:find("requires a source buffer",1,true))
         assert(captures==n and collections==c and builds==b
             and vim.fn.filereadable(rejected)==0)
-        vim.bo[buf].buftype=""
+        vim.api.nvim_set_current_buf(asm_buf)
+        vim.api.nvim_buf_delete(special,{force=true})
         assert(not pcall(vim.cmd,"TutorCapture"),"missing filename accepted")
         assert(captures==n and collections==c and builds==b)
         setup("Hud")
         assert(vim.fn.exists(":TutorCapture")==0 and vim.fn.exists(":HudCapture")==2)
         exporter.capture_current=orig_export
         context.get_cursor_context,renderer.build=orig_context,orig_build
+        vim.api.nvim_buf_delete(buf,{force=true})
+        vim.api.nvim_buf_delete(asm_buf,{force=true})
         print("PASS manual capture namespace lifecycle, required filename and special-buffer rejection")
     end)
     vim.notify=original_notify
