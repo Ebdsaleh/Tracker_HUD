@@ -2300,7 +2300,7 @@ local function build_symbol_metadata(node, bufnr, name, member_spec)
 end
 
 
-local function collect_symbol_member_spec(node, bufnr, member_spec, members, seen, state)
+local function collect_symbol_member_spec(node, bufnr, member_spec, members, seen, state, adapter)
     if not core.is_table(member_spec) then
         return
     end
@@ -2334,22 +2334,39 @@ local function collect_symbol_member_spec(node, bufnr, member_spec, members, see
             member_spec.member
             and member_spec.member.kind
 
-        for _, binding_node in ipairs(
-            get_syntax_field_nodes(
-                node,
-                member_spec,
-                "bindings"
+        local binding_nodes =
+            get_syntax_field_nodes(node, member_spec, "bindings")
+        local recursive_binding = core.is_table(binding_field.recursive)
+        local declared_value = recursive_binding
+            and get_syntax_field_descriptor(member_spec, "value")
+        local direct_value_node = nil
+
+        -- A declared value field is source evidence, not the binding's name.
+        -- Only a single, direct target can inherit the entire RHS. Even a
+        -- one-element destructuring pattern requires element-level semantics
+        -- that this collector does not possess. Never guess those values.
+        if declared_value and #binding_nodes == 1 then
+            local raw_targets = ts_utils.get_children_by_field_name(
+                node, binding_field.field
             )
-        ) do
+            local raw = raw_targets[1]
+            local terminal = binding_nodes[1]
+            if #raw_targets == 1 and raw:type() == terminal:type()
+                and vim.deep_equal(ts_utils.get_node_range_fields(raw),
+                    ts_utils.get_node_range_fields(terminal))
+            then
+                local values = get_syntax_field_nodes(node, member_spec, "value")
+                if #values == 1 then
+                    direct_value_node = values[1]
+                end
+            end
+        end
+
+        for _, binding_node in ipairs(binding_nodes) do
             local source_range =
                 ts_utils.get_node_range_fields(
                     binding_node
                 )
-            local recursive_binding =
-                core.is_table(
-                    binding_field.recursive
-                )
-
             local binding_name = nil
 
             if recursive_binding then
@@ -2370,15 +2387,20 @@ local function collect_symbol_member_spec(node, bufnr, member_spec, members, see
             if core.is_non_empty_string(
                 binding_name
             ) then
-                local metadata =
-                    build_symbol_metadata(
-                        recursive_binding
-                            and node
-                            or binding_node,
-                        bufnr,
-                        binding_name,
-                        member_spec
+                local metadata
+                if declared_value then
+                    -- Missing/ambiguous RHS remains unknown; retain the
+                    -- assignment's source kind and the exact binding range.
+                    metadata = construct_utils.build_value_metadata(
+                        direct_value_node, bufnr, adapter
                     )
+                    metadata.source_node_type = node:type()
+                else
+                    metadata = build_symbol_metadata(
+                        recursive_binding and node or binding_node,
+                        bufnr, binding_name, member_spec
+                    )
+                end
 
                 scope_member_model.add(
                     members,

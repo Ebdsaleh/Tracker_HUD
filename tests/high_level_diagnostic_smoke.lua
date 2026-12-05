@@ -141,8 +141,17 @@ local function run()
             local all="base@2,copied@3,flag@4,future@5"
             check(1,0,"",all,false)
             local on=check(2,4,"base@2",all,false)
-            assert(on["base@2"].value_text=="7" and on["base@2"].symbol_state.value_label=="7",
-                "literal source value lost")
+            local literal=on["base@2"]
+            assert(literal.value_text=="7" and literal.symbol_state.value_label=="7",
+                lang.." literal source value lost: text="..tostring(literal.value_text)
+                    .." node="..tostring(literal.value_node_type)
+                    .." label="..tostring(literal.symbol_state.value_label))
+            local value_start=assert(source[2]:find("7",1,true))-1
+            assert(literal.value_start_line==2 and literal.value_end_line==2
+                and literal.value_start_column==value_start
+                and literal.value_end_column==value_start+1,"literal value source range mismatch")
+            print("OBSERVED high-level literal "..lang.." text="..literal.value_text
+                .." node="..tostring(literal.value_node_type).." column="..value_start)
             local past=check(3,4,"base@2,copied@3",all,false)
             local ref=assert(past["copied@3"].resolved_symbol,"prior source reference unresolved")
             assert(ref.member_id==past["base@2"].id and ref.line==2 and ref.value_text=="7",
