@@ -129,8 +129,21 @@ Neither scope group is inferred from the rendered strings. Record order and
 optional section-model lines are preserved. Snapshot v1 and exporter remain
 unchanged. Ordinary renderer calls do not construct the extra projection.
 
+## High-level language regression coverage (316)
+
+The same opt-in scope capture and local exporter are exercised on the existing
+Lua loop-binding, Python nested structural ownership and Python PEP 695
+annotation-scope samples. The gate checks exact selected enriched records,
+model order and text, source/target parity, loop lifetimes, independent
+structural/lexical ownership, annotation identities, historical file export
+and backward/toggle parity. Lua has Scope, Scope Members and Warnings;
+Python additionally exposes Events. Capture follows the actual model order,
+not a hardcoded C/C++ section count. The live nearest-member-scope range
+selection is preserved, not replaced with a standalone depth-only view.
+No production semantic or capture changes are introduced by this checkpoint.
+
 ## Next stages
 
-Add remaining section projections and cross-language validation; explicit user
+Add Registers/Stack projections and ASM capture validation; explicit user
 commands and bounded range/word traversal require cancellation, cumulative
 output limits, revision checking and source window/cursor restoration.
