@@ -182,11 +182,24 @@ local function run()
                 and every["item@2"].shadows_member_id==nil)
             assert(every["item@3"].scope_start_line==3 and every["item@3"].scope_end_line==10
                 and every["item@11"].scope_start_line==11 and every["item@11"].scope_end_line==15)
-            assert(nested["item@6"].shadows_member_id==every["item@3"].id
-                and nested["item@6"].value_text=="1")
+            local function initializer(m,line,value)
+                local start=assert(source[line]:find("= "..value,1,true))+1
+                assert(m.value_text==value and m.symbol_state.value_label==value
+                    and m.value_start_line==line and m.value_end_line==line
+                    and m.value_start_column==start and m.value_end_column==start+#value,
+                    lang.." initializer @"..line.." text="..tostring(m.value_text)
+                        .." label="..tostring(m.symbol_state.value_label))
+                print("OBSERVED declaration initializer "..lang.." line="..line
+                    .." text="..m.value_text.." byte_column="..start)
+            end
+            assert(nested["item@6"].shadows_member_id==every["item@3"].id,
+                "current-view historical shadow link lost")
+            initializer(nested["item@6"],6,"1")
+            initializer(every["item@2"],2,"0")
             local sibling=check(13,8,"item@13",all,false)
-            assert(sibling["item@13"].shadows_member_id==every["item@11"].id
-                and sibling["item@13"].value_text=="2")
+            assert(sibling["item@13"].shadows_member_id==every["item@11"].id,
+                "sibling current-view historical shadow link lost")
+            initializer(sibling["item@13"],13,"2")
             assert(vim.deep_equal(check(7,8,"item@6",all,false),nested),
                 "backward declaration parity")
             print("PASS "..lang.." definition/prototype identity and historical shadow links")

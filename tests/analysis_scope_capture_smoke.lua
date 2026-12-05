@@ -104,12 +104,27 @@ local function run()
             and not member(cur,"future") and not member(cur,"unrelated"),lang..": current selection")
         local original_seen=member(cur,"seen")
         assert(original_seen.id and original_seen.symbol_state and original_seen.source_start_line==6)
+        local function variable(records,name,line)
+            for _,m in ipairs(records) do
+                if m.kind=="variable" and m.name==name and m.line==line then return m end
+            end
+            error("missing initialized variable "..name)
+        end
+        local function raw_reference(records)
+            local m=variable(records,"seen",6)
+            assert(m.value_text=="value" and m.value_node_type=="identifier"
+                and m.symbol_state.value_label=="value" and m.resolved_symbol==nil,
+                "initializer reference must stay raw, not link to an outer parameter")
+        end
+        raw_reference(cur)
+        assert(variable(cur,"value",5).value_text=="2")
         local saved=vim.deepcopy(current)
         assert(controls.toggle("show_all_scope_members"))
         local all=take(6,8,true,true)
         local ar=group(all,"scope_members").records
         assert(#ar>#cur and member(ar,"future") and member(ar,"unrelated")
             and member(ar,"seen").id==original_seen.id,lang..": Show All selection")
+        raw_reference(ar)
         local inner,outer
         for _,m in ipairs(ar) do
             if m.name=="value" and m.line==5 then inner=m end

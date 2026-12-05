@@ -46,6 +46,7 @@ local function check_policy(c, cpp)
     local name_refs = {}
     for _, rules in ipairs({ c_rules, cpp_rules }) do
         for _, rule in pairs(rules) do
+            assert(rule.syntax.fields.value == "value", "initializer lost source value field")
             local name = rule.syntax.fields.name
             assert(vim.deep_equal(name, expected_name),
                 "initialized variable canonical declarator policy drift")
@@ -107,6 +108,14 @@ local function run_case(adapter, collector, cpp_opted_in)
                 ids[line], found[line], used[member.id] = member.id, member, true
                 assert((member.is_binding == true) == expects_binding,
                     label .. ": incorrect binding eligibility at " .. line)
+                local expected_value = ({[1]="0",[3]="1",[4]="index",[8]="3"})[line]
+                local start = assert(source[line]:find("= "..expected_value,1,true))+1
+                assert(member.value_text==expected_value
+                    and member.value_start_line==line and member.value_end_line==line
+                    and member.value_start_column==start
+                    and member.value_end_column==start+#expected_value
+                    and member.source_node_type=="init_declarator",
+                    label .. ": initializer evidence mismatch at "..line)
                 assert(member.visibility_start_line == (line == 3 and 3 or nil)
                     and member.visibility_end_line == (line == 3 and 6 or nil),
                     label .. ": incorrect explicit lifetime")

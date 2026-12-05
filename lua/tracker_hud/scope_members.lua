@@ -2520,7 +2520,18 @@ local function collect_symbol_member_spec(node, bufnr, member_spec, members, see
 
     local source_range = ts_utils.get_node_range_fields(node)
     local kind = member_spec.member and member_spec.member.kind
-    local metadata = build_symbol_metadata(node, bufnr, name, member_spec)
+    local metadata
+    if get_syntax_field_descriptor(member_spec, "value") then
+        -- Preserve the explicitly declared source expression and its range.
+        -- A missing or ambiguous field stays unknown.
+        local values = get_syntax_field_nodes(node, member_spec, "value")
+        metadata = construct_utils.build_value_metadata(
+            #values == 1 and values[1] or nil, bufnr, adapter
+        )
+        metadata.source_node_type = node:type()
+    else
+        metadata = build_symbol_metadata(node, bufnr, name, member_spec)
+    end
 
     scope_member_model.add(
         members,

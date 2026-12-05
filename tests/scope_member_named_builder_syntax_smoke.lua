@@ -11,6 +11,10 @@ local function run()
 
     local cases = {
         { label = "legacy name only", options = {} },
+        { label = "declared source value", options = { value_field = "value" } },
+        { label = "declared value descriptor", options = {
+            value_field = { field = "right" },
+        } },
         { label = "ancestor constraint", options = {
             constraints = { ancestor_node_types = { "outer" } },
         } },
@@ -45,7 +49,7 @@ local function run()
 
         local named = schema.named("binding", "name", "variable", options)
         local explicit_options = vim.deepcopy(options)
-        explicit_options.fields = { name = "name" }
+        explicit_options.fields = { name = "name", value = options.value_field }
         explicit_options.children = { name = { node_type = "identifier" } }
         local explicit = schema.rule("binding", "variable", explicit_options)
 

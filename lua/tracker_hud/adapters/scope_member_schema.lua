@@ -146,6 +146,13 @@ function M.named(
         }
     end
 
+    -- Optional declared source value, using the same field descriptor
+    -- vocabulary as rule(). Legacy name-only rules are unchanged.
+    if opts.value_field ~= nil then
+        fields = fields or {}
+        fields.value = opts.value_field
+    end
+
     local children = nil
 
     if opts.fallback_node_type ~= nil then

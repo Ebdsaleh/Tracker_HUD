@@ -525,6 +525,7 @@ M.scope_members = {
             {
                 language_term =
                     "for initialized variable",
+                value_field = "value",
                 binding_mutability =
                     "unknown",
                 binding_identity = "source_position",
@@ -551,6 +552,7 @@ M.scope_members = {
             {
                 language_term =
                     "initialized variable",
+                value_field = "value",
                 binding_mutability =
                     "unknown",
                 binding_identity = "source_position",
