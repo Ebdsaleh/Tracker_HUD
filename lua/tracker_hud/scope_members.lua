@@ -4105,7 +4105,19 @@ local function member_matches_view(
         and line
         and line < opts.start_line
     then
-        return false
+        -- Only the ordinary current-scope projection opts into this overlay.
+        -- Adapter-declared annotation ownership and a bounded lifetime are
+        -- required. Explicit caller range filters retain their old meaning.
+        local annotation_visible =
+            opts.include_visible_annotations == true
+            and scope_member_model.is_annotation_owned(member)
+            and type(opts.cursor_line) == "number"
+            and type(member.visibility_start_line) == "number"
+            and type(member.visibility_end_line) == "number"
+            and scope_member_model.binding_visible_at(member, opts.cursor_line)
+        if not annotation_visible then
+            return false
+        end
     end
 
     if opts.end_line

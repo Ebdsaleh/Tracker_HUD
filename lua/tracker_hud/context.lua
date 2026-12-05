@@ -1517,6 +1517,9 @@ function M.get_cursor_context(
 
         if nearest_member_scope then
             scope_member_opts.start_line = nearest_member_scope.start_line
+            -- Annotation scopes overlay nested lexical scopes; their members
+            -- may be declared before the nearest scope's source range.
+            scope_member_opts.include_visible_annotations = true
             scope_member_opts.end_line = nearest_member_scope.end_line
             context.member_scope = build_member_scope_context(nearest_member_scope)
         else
@@ -1579,6 +1582,9 @@ function M.get_cursor_context(
 
     if nearest_member_scope then
         scope_member_opts.start_line = nearest_member_scope.start_line
+        -- Annotation scopes overlay nested lexical scopes; their members
+        -- may be declared before the nearest scope's source range.
+        scope_member_opts.include_visible_annotations = true
         scope_member_opts.end_line = nearest_member_scope.end_line
         context.member_scope = build_member_scope_context(nearest_member_scope)
     else

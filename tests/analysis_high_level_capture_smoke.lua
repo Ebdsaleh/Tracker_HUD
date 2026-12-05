@@ -217,8 +217,9 @@ local function run()
             print("PASS Python structural ownership and Show All capture")
         end)
         fixture("python","samples/python/python_type_parameter_scope_validation.py",function(take,roundtrip)
-            -- Live context applies nearest-member-scope source range selection.
-            -- Do not replace it with the standalone collector's depth-only view.
+            -- Preserve nearest-member-scope selection for ordinary members.
+            -- Adapter-declared annotation bindings remain visible through
+            -- nested lexical scopes when their explicit lifetime contains the cursor.
             local nested=take(5,8,false,true)
             local all=take(5,8,true,true)
             assert(count_kind(all,"type_parameter")==6)
@@ -236,7 +237,16 @@ local function run()
                 local copy=assert(member(decoded,item[1],item[2],"type_parameter"))
                 assert(copy.id==m.id and vim.deep_equal(copy.annotation_path,m.annotation_path))
             end
+            assert(count_kind(nested,"type_parameter")==2
+                and member(nested,"T",3,"type_parameter").id==member(all,"T",3,"type_parameter").id
+                and member(nested,"U",3,"type_parameter").id==member(all,"U",3,"type_parameter").id,
+                "nested generic function lost visible annotation bindings")
             local method=take(12,8,false,true)
+            assert(count_kind(method,"type_parameter")==3
+                and member(method,"T",8,"type_parameter").id==member(all,"T",8,"type_parameter").id
+                and member(method,"Ts",8,"type_parameter").id==member(all,"Ts",8,"type_parameter").id
+                and member(method,"P",8,"type_parameter").id==member(all,"P",8,"type_parameter").id,
+                "generic class method lost visible annotation bindings")
             local after=take(14,0,false,false)
             assert(count_kind(after,"type_parameter")==0,"expired annotation selection")
             assert(vim.deep_equal(take(5,8,false,true),nested),"annotation backward parity")
