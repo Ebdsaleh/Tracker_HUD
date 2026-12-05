@@ -636,6 +636,38 @@ local function profile_command(
 end
 
 
+-- A manual export uses the invoking source window and active setup config.
+-- Never redirect from a panel to a cached source, and never overwrite.
+local function capture_command(command_opts)
+    if not is_trackable_buffer(vim.api.nvim_get_current_buf()) then
+        vim.notify("tracker_hud: capture requires a source buffer",
+            vim.log.levels.WARN)
+        return
+    end
+
+    local ok, result, reason = pcall(function()
+        return require("tracker_hud.analysis_export").capture_current(
+            command_opts.args,
+            config,
+            {
+                include_scope = true,
+                include_low_level = true,
+                include_rendered_text = command_opts.bang == true,
+                inspect_mode = require("tracker_hud.inspect_mode").get_mode(),
+            }
+        )
+    end)
+    if not ok or not result then
+        vim.notify("tracker_hud: capture failed: "
+            .. tostring(ok and reason or result), vim.log.levels.WARN)
+        return
+    end
+
+    vim.notify("tracker_hud: captured " .. tostring(result.bytes)
+        .. " bytes of source analysis", vim.log.levels.INFO)
+end
+
+
 local function adapter_status_command()
     local result =
         adapter_readiness.inspect(0)
@@ -817,6 +849,13 @@ function M.setup(opts)
             return { "show", "on", "off", "reset" }
         end,
         force = true,
+    })
+
+    register_user_command("Capture", capture_command, {
+        nargs = 1,
+        bang = true,
+        force = true,
+        desc = "Export current source analysis to a new JSON file (! includes section text)",
     })
 
     register_user_command(

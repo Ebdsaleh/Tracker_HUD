@@ -3,8 +3,8 @@
 The recorder is an opt-in consumer of existing cursor-time analysis and presentation.
 It must not run a second parser pass, claim runtime memory state, or infer missing
 facts. The in-memory snapshot constructor and explicit current-cursor capture API are
-available, with explicit local JSON export. No automatic capture, editor command,
-upload or range traversal is installed.
+available, with explicit local JSON export and a manual editor command.
+No automatic capture, upload or range traversal is installed.
 
 ## Constructor
 
@@ -167,7 +167,36 @@ The original capture behavior remains the default. No renderer, collector,
 snapshot constructor or exporter changes are needed. This is source-time
 evidence only, not debugger state, and not a complete Inspect/diagram model.
 
+## Manual capture command (318)
+
+After normal setup, run from the source window:
+
+```vim
+:HudCapture analysis.json
+:HudCapture! analysis with text.json
+```
+
+The command name follows namespace.prefix (for example, TutorCapture).
+A single literal filename is required; spaces are allowed. Use forward
+slashes on Windows, and do not add shell quotes, filename escapes,
+environment variables, tilde or editor filename substitutions. Paths are
+relative to the current working directory unless absolute. No directory
+creation or path expansion is performed. Choose a trusted local directory
+and review the source-derived content before sharing. The bang requests
+optional section-model text; it NEVER authorizes overwrite.
+
+The command uses the active resolved setup configuration, current Inspect
+mode and capture bridge default width (120). It enables both scope and
+low-level record projections, following the adapter's actual section order.
+No separate parsing, actual HUD redraw or cached source substitution is
+requested. A panel/special buffer is rejected rather than redirected to
+another window. The exporter keeps its exclusive-create and byte limits;
+failure is reported, never treated as success. This command is registered
+through the normal namespace lifecycle; no keymap, refresh hook, retention
+or automatic file output is added. The capture remains a fresh section-model
+snapshot, not an exact final panel or debugger trace.
+
 ## Next stages
 
-Explicit user commands and bounded range/word traversal require cancellation,
+Bounded recording sessions and range/word traversal require cancellation,
 cumulative output limits, revision checking and source window/cursor restoration.
