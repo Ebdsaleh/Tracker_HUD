@@ -263,7 +263,33 @@ This synchronous API is not wired to a user-facing command. Cancellation,
 cooperative scheduling and ordinary refresh coordination must be validated
 before interactive automated recording is exposed.
 
+## Internal native word traversal (321)
+
+`require("tracker_hud.analysis_range").capture_words(first,last,config,opts)`
+shares the line traversal's session, source/revision guards, capture bridge
+and restoration path. It accepts the same options plus motion="w" (default)
+or motion="W". The initial sample is byte column zero of the first line,
+even if it is whitespace. Subsequent samples follow distinct forward
+positions reached by native normal! w or normal! W, not a custom tokenizer
+or user mapping. Lowercase w distinguishes keyword and punctuation runs;
+uppercase W groups non-whitespace runs. The active buffer's iskeyword is
+used and guarded throughout. Positions are editor byte columns, including
+UTF-8. Native blank-line stops and EOF clamping are retained; no claim of
+one sample per grammar token or per line is made. Native fold/window
+behavior applies; use an unfolded source view for coverage of hidden lines.
+
+Stop before collecting any position beyond the inclusive last line, or
+when native movement no longer advances (EOF). Backward motion fails.
+One native lookahead after an accepted sample distinguishes exact count-cap
+completion from a capped prefix; no extra context collection is performed
+at the count cap. That lookahead may briefly move beyond the requested
+range. Both line and word requests share a reentrancy guard. The same
+unchanged-source restoration requirement applies; word mode additionally
+rejects changes to iskeyword, without reverting the user's option.
+No file output or user command is introduced. Motion is returned in info,
+not added to the existing session JSON schema.
+
 ## Next stages
 
-Word movement, cancellation/yield, refresh coordination, shared exclusive
-local session publication and integrated acceptance.
+Cancellation/yield, refresh coordination, shared exclusive local session
+publication and integrated acceptance.

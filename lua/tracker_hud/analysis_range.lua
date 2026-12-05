@@ -1,4 +1,4 @@
--- Internal synchronous line-range recorder. Not a user command.
+-- Internal synchronous line/word-range recorder. Not a user command.
 -- No filesystem output, event-loop yielding or actual HUD redraw requested.
 local M = {}
 local registry = require("tracker_hud.adapters.registry")
@@ -50,10 +50,14 @@ local function same_source(s)
         and s.adapter.name == s.adapter_name
 end
 
-local function at(s, line)
+local function at(s, pos)
     if not same_source(s) then return false end
     local p = vim.api.nvim_win_get_cursor(s.win)
-    return p[1] == line and p[2] == 0
+    return p[1] == pos[1] and p[2] == pos[2]
+end
+
+local function before(a,b)
+    return a[1] < b[1] or (a[1] == b[1] and a[2] < b[2])
 end
 
 local function restore(s)
@@ -68,11 +72,18 @@ local function restore(s)
 end
 
 local active = false
-local function run(first, last, config, opts)
+local function run(first, last, config, opts, words)
     check(plain(config) and plain(opts), "invalid range options")
     local allowed = {max_samples=true,max_output_bytes=true,
         include_rendered_text=true,panel_width=true,inspect_mode=true}
+    if words then allowed.motion = true end
     for key in pairs(opts) do check(allowed[key], "unknown range option") end
+    local motion = "lines"
+    if words then
+        motion = opts.motion
+        if motion == nil then motion = "w" end
+        check(motion == "w" or motion == "W","invalid word motion")
+    end
     local width = opts.panel_width
     check(width == nil or integer(width,1,1000), "invalid range panel width")
     check(opts.include_rendered_text == nil
@@ -91,25 +102,68 @@ local function run(first, last, config, opts)
         include_rendered_text=opts.include_rendered_text==true,
         panel_width=width,inspect_mode=opts.inspect_mode,
     }
+    local keyword = words and vim.bo[source.buf].iskeyword
+    local function check_motion()
+        check(same_source(source),"range source changed")
+        if words then
+            check(vim.bo[source.buf].iskeyword==keyword,"word motion iskeyword changed")
+        end
+    end
+    local function capacity()
+        local available, capacity_reason = session.check_capacity()
+        check(available,capacity_reason)
+    end
+    local function sample(pos)
+        check_motion()
+        check(at(source,pos),"range cursor mismatch")
+        local value, capture_reason = capture.capture_current(config,capture_opts)
+        check(value,capture_reason)
+        check_motion()
+        check(at(source,pos),"range source or cursor changed")
+        check(value.source.buffer_id==source.buf
+            and value.source.changedtick==source.tick
+            and value.source.filetype==source.filetype
+            and value.source.adapter==source.adapter_name
+            and value.cursor.line==pos[1] and value.cursor.byte_column==pos[2],
+            "range snapshot mismatch")
+        local accepted, append_reason = session.append(value)
+        check(accepted,append_reason)
+        check_motion()
+        check(at(source,pos),"range source or cursor changed")
+    end
+    local covered = false
     local ok, problem = pcall(function()
-        for line=first,last do
-            check(same_source(source),"range source changed")
-            local available, capacity_reason = session.check_capacity()
-            check(available,capacity_reason)
-            vim.api.nvim_win_set_cursor(source.win,{line,0})
-            check(at(source,line),"range cursor mismatch")
-            local value, capture_reason = capture.capture_current(config,capture_opts)
-            check(value,capture_reason)
-            check(at(source,line),"range source or cursor changed")
-            check(value.source.buffer_id==source.buf
-                and value.source.changedtick==source.tick
-                and value.source.filetype==source.filetype
-                and value.source.adapter==source.adapter_name
-                and value.cursor.line==line and value.cursor.byte_column==0,
-                "range snapshot mismatch")
-            local accepted, append_reason = session.append(value)
-            check(accepted,append_reason)
-            check(at(source,line),"range source or cursor changed")
+        if not words then
+            for line=first,last do
+                check_motion()
+                capacity()
+                local pos = {line,0}
+                vim.api.nvim_win_set_cursor(source.win,pos)
+                sample(pos)
+            end
+            covered = true
+            return
+        end
+        check_motion()
+        capacity()
+        local pos = {first,0}
+        vim.api.nvim_win_set_cursor(source.win,pos)
+        while true do
+            sample(pos)
+            -- Native movement respects the editor's word rules, including
+            -- UTF-8 byte positions and empty-line stops. No user mapping.
+            -- One lookahead is required to distinguish exact-cap completion
+            -- from a capped prefix. Never collect outside the requested range.
+            vim.cmd("normal! "..motion)
+            check_motion()
+            local next_pos = vim.api.nvim_win_get_cursor(source.win)
+            if vim.deep_equal(next_pos,pos) or next_pos[1] > last then
+                covered = true
+                break
+            end
+            check(before(pos,next_pos),"word motion did not advance")
+            capacity()
+            pos = next_pos
         end
     end)
     -- Restore before sealing complete. Even a failed capture may have moved
@@ -118,7 +172,8 @@ local function run(first, last, config, opts)
     local status = session.status()
     local final_status
     if status.status == "open" then
-        if ok and status.sample_count == last-first+1 then
+        if ok and covered and status.sample_count > 0
+            and (words or status.sample_count == last-first+1) then
             final_status = "complete"
         else
             final_status = "failed"
@@ -128,21 +183,30 @@ local function run(first, last, config, opts)
     check(payload,info)
     info.first_line,info.last_line = first,last
     info.restored = true
+    if words then info.motion = motion end
     if not ok then info.reason = tostring(problem) end
     return payload,info
 end
 
 -- Returns session JSON + status info, or nil + reason for invalid requests
 -- or unsafe restoration. A partial document is never labelled complete.
-function M.capture_lines(first,last,config,opts)
+local function capture_range(first,last,config,opts,words)
     if active then return nil,"range already active" end
     if config == nil then config = {} end
     if opts == nil then opts = {} end
     active = true
-    local ok, payload, info = pcall(run,first,last,config,opts)
+    local ok, payload, info = pcall(run,first,last,config,opts,words)
     active = false
     if not ok then return nil,payload end
     return payload,info
+end
+
+function M.capture_lines(first,last,config,opts)
+    return capture_range(first,last,config,opts,false)
+end
+
+function M.capture_words(first,last,config,opts)
+    return capture_range(first,last,config,opts,true)
 end
 
 return M
