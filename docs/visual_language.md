@@ -2,7 +2,7 @@
 
 ## Status
 
-This document is the current finalized visual-language baseline for the post-`v0.7.7` development snapshot.
+This v0.4 specification retains the semantic visual-language baseline and includes updated implementation notes for v0.9.0 (checkpoint 326 accepted). It is not a claim of complete interactive or cross-terminal acceptance.
 
 It is finalized enough to live in `/docs/` and guide implementation, README wording, and future renderer work. It should still be treated as a living specification: exact color choices can change, and future ASCII/graphical renderers may add presentation forms, but the semantic rules in this document should remain stable unless the project intentionally changes them.
 
@@ -17,7 +17,7 @@ The visual language exists so the HUD can explain code state consistently across
 - the current text panel
 - low-color terminals
 - monochrome or unreliable terminal environments
-- future ASCII/state diagrams
+- implemented ASCII register diagrams and deferred additional state diagrams
 - possible future graphical views
 
 The goal is not decoration. The goal is to make program state easier to read, easier to learn, and easier to keep in working memory.
@@ -61,8 +61,8 @@ Relevance must not erase semantic identity.
 
 Tracker_HUD has three mandatory language-neutral core sections (Scope,
 Scope Members, Warnings). Adapters explicitly opt into additional permanent
-inspection surfaces. ASM, C, and C++ expose Registers, Events, Stack, and
-Heap even when no facts have been discovered at the cursor.
+inspection surfaces. Python additionally exposes Events. ASM, C, and C++ expose Registers, Events, Stack, and
+Heap even when no facts have been discovered at the cursor. C/C++ persistent Registers and Stack do not establish machine-state facts.
 
 The default palette uses existing Neovim highlight links for the original
 titles, with independent restrained accents for the low-level headings.
@@ -292,6 +292,7 @@ another language adapter and not a new inference pass.
 :HudPresentation
 :HudPresentation standard
 :HudPresentation learning
+:HudPresentation diagram
 :HudPresentation cycle
 ```
 
@@ -301,13 +302,11 @@ another language adapter and not a new inference pass.
   available, explicitly labelling source inference rather than execution.
   Retains **all existing sections**, expansion selections, colour rules
   and source position. Other sections still show their technical detail.
-- `cycle` — toggles between the implemented presets using existing
+- `diagram` — ASCII register byte projection, including supported persistent register-bank state, alias overlays and partial-known masks; retains the technical sections.
+- `cycle` — standard → learning → diagram → standard using existing
   in-memory HUD state; it does not reparse merely to change presentation.
 
-These are implemented **text presentations only**. Future graphics,
-animation, byte/bit cells and reduced-motion/accessibility alternatives
-are design objectives, not selectable renderers yet. Never report them
-as active modes before they exist.
+These are implemented **text presentations only**. ASCII byte cells and supported alias/partial-state projections are implemented. Graphical/animated renderers and broader state diagrams remain deferred. The CH326 regression gate passed; full live accessibility assessment remains pending.
 
 The command respects the namespace prefix: with `namespace.prefix =
 "MyHud"`, use `:MyHudPresentation cycle`.
@@ -762,7 +761,7 @@ Future visual-language work may include:
 
 - richer color palette tuning for `rich`, `tagged`, and `markers`
 - explicit OpenBSD/PuTTY/tmux/SSH rendering test notes
-- optional ASCII register boxes
+- refinement of existing ASCII register boxes
 - optional ASCII stack/heap region diagrams
 - graphical HUD experiments
 - user-tunable color palettes
@@ -823,9 +822,7 @@ The diagram shows bytes from **most-significant** to
   [00][00][00][00][00][00][00][3C]
 ```
 
-A source-inferred unknown or symbolic result uses `[??]`
-cells, not misleading zeroes. A width-less or 32-bit record
-does not get an invented 64-bit diagram. Existing semantic
+A source-inferred unknown or symbolic result uses `[??]` cells, not misleading zeroes. Partial-known masks preserve fully known bytes without fabricating adjacent bits. Alias overlays identify covered lanes in the canonical 64-bit family; a width-less record does not get an invented 64-bit diagram. Persistent register-bank presentation and alias/partial-state regressions passed in the CH326 cumulative suite. Existing semantic
 colours and `:HudVisualMode plain` are separate from
 these content/detail presets. All regular technical sections
 remain navigable in `diagram` mode.

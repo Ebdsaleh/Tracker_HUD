@@ -1,6 +1,6 @@
 # Tracker_HUD — Normalized Semantic Facts and Runtime Presentations (v1)
 
-**Status:** incremental implementation on `main`; ERIDU acceptance pending.  
+**Status:** v1 contract and existing text-presentation regressions accepted at checkpoint 326; broader native presentation assessment pending.  
 **Date:** 2026-11-09  
 **Design objective:** same cursor-time truth, multiple instantly switchable
 presentations for expert use and inclusive programming education.
@@ -11,7 +11,8 @@ presentations for expert use and inclusive programming education.
 :HudPresentation           " show current preset
 :HudPresentation standard  " default; unchanged technical text HUD
 :HudPresentation learning  " short source-based explanation + existing sections
-:HudPresentation cycle     " toggle presets using cached context
+:HudPresentation diagram   " ASCII register projection
+:HudPresentation cycle     " standard -> learning -> diagram -> standard
 ```
 
 `:HudPresentation` is namespace-aware, like `:HudVisualMode`.
@@ -160,8 +161,7 @@ static register listings never pretend they came from an executed
 instruction. Try `:HudVisualMode plain` with each preset to prove
 the two mode axes remain independent.
 
-**Known outstanding separate gate:** the ASM memory-token cursor-focus
-regression still requires ERIDU validation on the updated `main`.
+**Historical gate:** the ASM memory-token cursor-focus regression is included in the accepted CH326 suite. Broader live occurrence and boundary assessment remains scheduled for stabilisation.
 The presence of ordinary working `test.asm` semantics does not by
 itself verify the memory-operand fixture. Do not alter ASM inference
 to make this new presenter work.
@@ -206,11 +206,7 @@ Byte diagram (source inference, not live CPU state):
 
 The **width** must come from an architecture-profile register family
 (e.g. `register.metadata.family.bits = 64`), not a guessed register
-name. Unknown, partial, unresolved or conditional results show
-`[??]` for each byte. If the architecture width is unavailable or
-not 64 bits, the presenter says so instead of fabricating a bank.
-This initial diagram does not yet show 8-/16-/32-bit registers or
-per-alias overlays.
+name. Unknown or unresolved bytes show `[??]`. Partial-known masks can display a fully known byte while preserving uncertainty in other lanes. The canonical 64-bit family can show supported 8-/16-/32-bit alias overlays and persistent carried state. Unsupported or unavailable widths are not fabricated.
 
 The precise converter `presenters/byte_diagram.lua` accepts
 64-bit decimal and hexadecimal **string** integers, and safe exact
@@ -228,5 +224,5 @@ with memory layout or claim x86-64 memory has been inspected.
 
 `tests/byte_diagram_smoke.lua` covers width, conversion, signed
 boundary, known/unknown/partial state and ON/PAST source gating.
-ERIDU acceptance remains pending at the moment of this update.
+The byte-diagram, alias, persistent-state, semantic-highlighting and partial-mask regressions passed in the CH326 cumulative suite. Live rendering across environments remains to be assessed.
 

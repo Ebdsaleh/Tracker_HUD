@@ -1,5 +1,7 @@
 # Shared architecture profiles — incremental migration handoff
 
+> Historical development record, retained as written. The dated pending states and proposed next steps below describe their original checkpoints, not the current release status. Checkpoint 326 (`b027c9f`) passed 326/326 native tests; Recorder v1 is accepted and frozen. Current direction: [alpha stabilisation CH327–335](alpha_stabilisation.md). For current usage, see [README](../README.md), [visual language](visual_language.md) and [Recorder v1](analysis_recorder_v1.md).
+
 **Date:** 2026-11-09  
 **Repository:** `Ebdsaleh/Tracker_HUD`  
 **Branch policy:** use `main` for this work; do not create additional branches.  

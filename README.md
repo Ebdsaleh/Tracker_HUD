@@ -2,8 +2,9 @@
 
 By [@Ebdsaleh](https://github.com/Ebdsaleh)
 
-**Current release:** `v0.8.0`  
-**Visual-language baseline:** `v0.8.0` / `docs/visual_language.md` v0.4
+**Development milestone:** `v0.9.0` (pre-alpha stabilisation baseline)  
+**Runtime-accepted code:** [`b027c9f`](https://github.com/Ebdsaleh/Tracker_HUD/commit/b027c9fd4914858a576846cb8b7749adb1dc6f35) — checkpoint 326  
+**Visual-language specification:** [v0.4, updated implementation notes](docs/visual_language.md)
 
 Tracker_HUD is an experimental Neovim plugin that provides a live, cursor-aware code-analysis HUD.
 
@@ -22,29 +23,20 @@ Tracker_HUD core
 
 Tracker_HUD is not intended to be a normal LSP replacement. Its main goal is to act as an **accessibility-first state tracker**: it shows what the program or machine state means at the current cursor position so the user does not need to hold the whole mental model in working memory.
 
-The current implementation is still experimental, but `v0.8.0` marks a substantial accessibility and visual-language milestone. The built-in Lua adapter is the reference high-level-language adapter. The ASM adapter currently has the deepest low-level support through its x86-64 variant.
+Tracker_HUD is experimental, not yet an alpha release candidate. The supported display is a docked text panel. Five built-in adapters expose different levels of source-derived evidence; an exposed section does not necessarily imply machine-state analysis.
 
-> **Current status (`v0.8.0`):** experimental but usable. The supported display path is the docked panel. Lua supports structural scope/member inspection. ASM/x86-64 uses Adapter Contract v1, target directives, categorized mnemonic-indexed datasets, occurrence-aware register inspection, instruction Events, Stack effects, syscall boundary effects, Heap routing, conservative Warnings, and the finalized v0.8.0 visual-language baseline.
+## What's new since v0.8.0
 
-The long-term direction is a systems-programming analysis HUD: complete the low-level ASM model first, then extend the same adapter-driven state-tracking architecture toward C/C++ pointer/allocation/lifetime state and Rust ownership/lifetime information.
+- Shared architecture profiles, exact integer/width semantics, alias-aware register state, partial-known masks, source-memory operands and pre-instruction register evidence for ASM/x86-64.
+- Parser-backed Lua, Python, C and C++ scope/member discovery, including supported ownership, lifetime, shadowing and target-standard rules.
+- C/C++ source-observed allocation/release relationships in Heap and Events; optional informational source-evidence review notices. No proof of runtime allocation, ownership, liveness or leaks.
+- Reversible standard, learning and ASCII register-diagram text presentations, independent of visual colour/tag mode and Inspect.
+- Shared discovery/replay caches and opt-in profiling; fixture-specific regression measurements, not a universal latency guarantee.
+- Explicit bounded Analysis Recorder v1: single-cursor JSON and inclusive line/native word range JSON, optional section-model text, exclusive file creation and cooperative cancellation.
 
-> **Architecture migration (November 2026):** The first shared CPU-profile
-> tranche moves x86-64 register/alias definitions out of the ASM adapter into
-> `lua/tracker_hud/architectures/`, while preserving existing ASM behaviour.
-> See [the staged architecture migration and ERIDU validation handoff](docs/architecture_profile_migration.md).
-> This is groundwork; full incremental cursor-state analysis and performance
-> improvements are not yet claimed.
+**Validation:** checkpoint 326 passed 326 unique tests on Windows/Neovim, 30 integrated recorder cases across five adapters (174 paired samples), and the ordinary nine-refresh ASM profile. Physical Ctrl+C cancellation passed in a separate configured Windows C fixture. These results do not certify all interactive behaviours or every language construct.
 
-> **Accessibility/presentation prototype (November 2026):** A new normalized
-> fact contract and first reversible learning lens are available on `main`
-> for ERIDU validation. Use `:HudPresentation standard` (existing full
-> technical HUD), `:HudPresentation learning` (source-based introductory
-> register explanation), or `:HudPresentation cycle`. These controls are
-> independent of `:HudVisualMode` and Inspect. No graphical/animated
-> renderer is implemented yet. See
-> [the visual-language specification](docs/visual_language.md) and
-> [architecture handoff](docs/architecture_profile_migration.md).
-> This work remains experimental until the Neovim smoke passes on ERIDU.
+**Current direction:** freeze Recorder v1, diagnose and stabilise the existing HUD, and prepare a presentable 1.0.0 alpha candidate. See the [approved stabilisation plan](docs/alpha_stabilisation.md), [recorder contract](docs/analysis_recorder_v1.md), [semantic facts](docs/semantic_fact_contract.md) and [visual language](docs/visual_language.md).
 
 ---
 
@@ -74,7 +66,7 @@ The project deliberately favors:
 
 ---
 
-## v0.8.0 feature summary
+## Retained v0.8.0 feature foundation
 
 `v0.8.0` is the visual-language and accessibility-mode release. It keeps the existing panel, adapter, Inspect Mode, Lua, and ASM/x86-64 work from `v0.7.7`, then adds the first complete visual-language baseline for semantic rendering and low-color/plain terminals.
 
@@ -183,7 +175,7 @@ The project deliberately favors:
 
 ## Features
 
-This section lists the current `v0.8.0` feature set by area.
+This section describes the retained core feature foundation. The current adapter capability table and v0.9.0 additions above supersede older scope descriptions.
 
 ### Core HUD
 
@@ -275,7 +267,7 @@ This section lists the current `v0.8.0` feature set by area.
 
 ## Requirements
 
-- Neovim with Lua support
+- Neovim with Lua and compatible Tree-sitter APIs (native validation on Neovim 0.12.2 / Windows; a minimum supported version has not yet been certified)
 - [`nvim-treesitter`](https://github.com/nvim-treesitter/nvim-treesitter)
 - A Tree-sitter parser for each language you want Tracker_HUD to inspect
 - A Tracker_HUD adapter for full language-aware context
@@ -406,7 +398,9 @@ Scope Members
 Warnings
 ```
 
-For ASM/x86-64, the normal section order is:
+For Python, the order is Scope, Scope Members, Events, Warnings.
+
+For ASM/x86-64, C and C++, the normal section order is:
 
 ```text
 Scope
@@ -417,6 +411,8 @@ Stack
 Heap
 Warnings
 ```
+
+C/C++ Registers and Stack are persistent inspection surfaces, not evidence of physical registers or runtime stack frames. C/C++ Heap and Events represent supported source observations only.
 
 The same resolved section order also drives Inspect Mode cycling, so Inspect Mode stays aligned with the active adapter rather than relying on one hardcoded global list.
 
@@ -993,8 +989,9 @@ This lets Tracker_HUD derive behavior generically. It does not need separate Ins
 |---|---|
 | `lua` | Supported: scopes, branches, locals, parameters, assignments, returns, values, and structural table members |
 | `asm`, `nasm`, `gas`, `s` | Supported through the ASM adapter and x86-64 variant: labels, registers, Events, Stack, syscall boundaries, Heap routing, warnings, and source inspection |
-| `c` | Experimental structural analysis, declarations, Scope Members and source-observed memory call sites; strict source target directives |
-| `cpp` | Experimental structural analysis, class/namespace/member discovery and source-observed memory call/new/delete sites; strict source target directives |
+| `python` | Structural and lexical scopes, members, comprehensions, pattern/exception bindings, annotation scopes and Events; current-view selection limitations remain | 
+| `c` | Structural analysis, declarations, binding/lifetime provenance and source-observed memory call sites; persistent Registers/Stack surfaces without machine-state inference |
+| `cpp` | C-family features, class/namespace/member discovery, supported C++ standard-dependent semantics and source-observed new/delete sites; no compiled machine-state inference |
 | other filetypes | Panel may appear, but structural adapter support is not yet implemented |
 
 ---
@@ -1452,7 +1449,7 @@ Section identity uses stable string IDs. Adapter presentation controls visible o
 
 ## Configuration
 
-Current default-shaped setup:
+Representative setup (selected options; see `lua/tracker_hud/config.lua` for the complete current defaults):
 
 ```lua
 require("tracker_hud").setup({
@@ -1470,6 +1467,12 @@ require("tracker_hud").setup({
 
     highlights = {
         enabled = true,
+    },
+
+    presentation = { mode = "standard" },
+    analysis = {
+        source_evidence_review = false,
+        profile = { enabled = false },
     },
 
     visual_language = {
@@ -1630,13 +1633,31 @@ namespace = {
 }
 ```
 
-So the default command names are:
+The default command names and arguments are:
+
+| Command | Purpose |
+|---|---|
+| `:HudSize <size|auto>` | Resize panel |
+| `:HudPos <left|right|top|bottom>` | Reposition panel |
+| `:HudVisualMode [auto|rich|tagged|markers|plain]` | Visual encoding |
+| `:HudPresentation [standard|learning|diagram|cycle]` | Text presentation |
+| `:HudAdapterStatus` | Adapter readiness |
+| `:HudCacheLimit [on|off|number]` | Inspect/change cache limit |
+| `:HudProfile [show|on|off|reset]` | Opt-in refresh profiling |
+| `:HudCapture[!] <filename>` | Single source snapshot |
+| `:[range]HudRecord[!] <lines|w|W> <filename>` | Bounded range session |
+| `:HudRecordCancel` | Request cooperative cancellation |
+
+Recorder examples:
 
 ```vim
-:HudSize
-:HudPos
-:HudVisualMode
+:HudCapture analysis.json
+:10,20HudRecord lines analysis-range.json
+:10,20HudRecord! w analysis-with-text.json
+:'<,'>HudRecord W selection.json
 ```
+
+Use an explicit unused local filename in a trusted directory. Bang adds optional section-model text, never overwrite. The default range budget is 128 samples and 16 MiB. Ranges are inclusive lines; w/W are native motions. Output is source-derived, not an execution trace or exact terminal screenshot. Review source evidence before sharing; no automatic recording or upload. See [Recorder v1](docs/analysis_recorder_v1.md) for limits and cancellation semantics.
 
 If the user changes the namespace prefix, the command names change with it. For example:
 
@@ -1836,54 +1857,22 @@ Install the Tree-sitter parsers appropriate for the files you want to inspect.
 
 ## Current limitations
 
-Tracker_HUD is still experimental and primarily static.
-
-Current limitations include:
-
-- ASM/x86-64 state is effect-based; Tracker_HUD is not a CPU emulator
-- Register values may remain unknown or partial when they cannot be safely derived
-- Boundary reads and instruction writes still need richer pre-state/post-state handling in some cases
-- Stack and Heap modeling is currently incomplete compared with a debugger/runtime trace
-- Heap facts currently depend on modeled boundary effects such as selected Linux syscalls
-- Warnings are conservative state diagnostics, not formal correctness proofs
-- Scope Members does not yet fully model all shadowing, mutation, lifetime, aliasing, or control-flow visibility cases
-- Only the bundled Lua and ASM adapters currently provide substantial language-aware behavior
-- Windows/Darwin x86-64 target declarations exist, but the deepest current syscall boundary implementation is Linux-oriented
-- Full memory ownership, lifetime, pointer alias, and control-flow analysis are future work
-- Visual-language rendering is wired into the text HUD, but ASCII boxes and graphical views are future work
-- Plain mode has its current intended behavior, but terminal-specific rendering should still be tested on OpenBSD, PuTTY, tmux, and other low-color environments
-- Rich/tagged/marker color palette choices are still subject to refinement
-
----
+- Source-derived analysis, not a debugger, compiler, CPU emulator, full interpreter or proof of runtime execution.
+- Unknown/partial values are intentional; unsupported effects, control flow, aliasing and full ownership/lifetime analysis remain incomplete.
+- C/C++ physical registers and runtime stack frames are not inferred from source alone. Heap/Events source observations do not prove allocation success, release, ownership, liveness or leak status.
+- Python current Scope Members selection can omit enclosing annotation-owned records present in Show All; investigation is scheduled during stabilisation.
+- ASM coverage is deepest for x86-64, especially Linux boundary effects. Other declared target combinations are not equivalent capability guarantees.
+- Source navigation, stale context after failure, window lifecycle, tree state and live presentation require further native assessment.
+- ASCII register diagrams are implemented; broader graphical/animated rendering and stack/heap diagrams are not. Cross-terminal accessibility and minimum Neovim-version support are not certified.
+- Recorder v1 uses local buffer/revision identity, bounded output and cooperative cancellation. It does not capture the exact rendered panel or prove universal cancellation responsiveness.
 
 ## Roadmap
 
-Planned/future work includes:
-
-- Continue completing the ASM/x86-64 adapter and low-level state model
-- Add richer pre-state/post-state handling so boundary reads such as `syscall` can use pre-instruction register state while post-instruction register display can show clobbers/return values
-- Restore/richly extend arithmetic/logical carrying after the large architecture refactor
-- Broader Stack and Heap transition semantics
-- Static data / memory-location tracking for ASM labels and memory operands
-- More complete warning generation from Register/Stack/Heap facts
-- More instruction/event coverage where architectural facts are still missing
-- More source-index consumers where occurrence-aware inspection provides a real benefit
-- Further color-palette tuning for `rich`, `tagged`, and `markers` modes
-- Terminal rendering tests on OpenBSD, PuTTY, tmux, and low-color/monochrome environments
-- Optional ASCII visualizations such as register boxes and value-flow arrows
-- Better Scope Members shadowing/lifetime handling
-- Loop-variable discovery and richer high-level member semantics
-- C/C++ pointer allocation/free and lifetime tracking
-- Rust ownership and lifetime hints
-- Diagnostics/LSP enrichment as optional advisory information
-- Optional virtual-text warnings
-- Additional language adapters
-
----
+The approved CH327–335 [alpha stabilisation campaign](docs/alpha_stabilisation.md) prioritises semantic correctness, stability, presentation, accessibility, measured performance and release preparation. Recorder v1 is frozen. New language adapters, major architectural expansions, advisory LSP, richer recorder features and unrelated capabilities are deferred. Only evidenced release blockers may justify additional corrective work within the campaign; extensions require explicit review.
 
 ## Current source structure
 
-The current `lua/tracker_hud/` source tree for `v0.8.0` is:
+The historical v0.8.0 source-tree outline below is retained for orientation, not an exhaustive v0.9.0 inventory. Current source files and adapter contracts are authoritative:
 
 ```text
 lua/tracker_hud/
@@ -2080,19 +2069,11 @@ The old flat x86-64 `register_effects` and `instruction_events` compatibility mo
 
 ## Documentation
 
-Current project documentation includes:
-
-```text
-README.md
-    -> project overview, installation, setup, commands, and current status
-
-docs/visual_language.md
-    -> visual grammar, semantic categories, visual modes, tags, markers, and plain-mode rules
-```
-
-The visual-language document now lives under `/docs/` as the current finalized v0.4 baseline for `v0.8.0`. It should still be treated as a living specification: color palettes and future renderer behavior can evolve without changing the core principle that color is enhancement, not meaning.
-
----
+- [Visual language and accessibility](docs/visual_language.md)
+- [Normalized semantic facts and presentations](docs/semantic_fact_contract.md)
+- [Analysis Recorder v1](docs/analysis_recorder_v1.md)
+- [Alpha stabilisation and acceptance](docs/alpha_stabilisation.md)
+- [Historical architecture migration record](docs/architecture_profile_migration.md)
 
 ## Development notes
 
@@ -2123,6 +2104,10 @@ This means semantic meaning should not be duplicated separately in Registers, St
 ---
 
 ## Version notes
+
+### `v0.9.0`
+
+Pre-alpha development baseline: checkpoint 326 runtime acceptance, five adapters, source evidence and bounded local recording, shared exact state semantics and text presentations. Documentation reconciliation only at the version boundary; no production changes from the accepted checkpoint. The alpha stabilisation gates are not yet passed.
 
 ### `v0.8.0`
 
@@ -2220,7 +2205,7 @@ Created by [@Ebdsaleh](https://github.com/Ebdsaleh).
 This project is licensed under the Apache License 2.0.
 
 
-### Experimental live presentation presets (November 2026)
+### Live text presentation presets
 
 Tracker_HUD now supports a reversible, text-only introduction to
 future accessibility/teaching displays:
@@ -2238,6 +2223,5 @@ bound by default. Unknown values appear as unknown bytes, and
 physical machine values are **not** claimed to be observed at runtime.
 See `docs/semantic_fact_contract.md` for precision/width limits.
 
-This mode remains experimental until validated on ERIDU. It is
-not a graphical/GIF renderer.
+The presentation regression suite passed at checkpoint 326. Comprehensive interactive presentation assessment is still pending; this is not a graphical/GIF renderer.
 

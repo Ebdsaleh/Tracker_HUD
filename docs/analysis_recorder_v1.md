@@ -6,6 +6,8 @@ facts. The in-memory snapshot constructor and explicit current-cursor capture AP
 available, with explicit local JSON export, a manual editor command and
 explicit line/word range recording. No automatic capture or upload is installed.
 
+**v0.9.0 status:** accepted at checkpoint 326 and frozen during CH327–335. Use the existing instrument for diagnosis; any scope expansion requires demonstrated necessity and maintainer approval. The schema, limits and explicit publication contract remain unchanged.
+
 ## Constructor
 
 `require("tracker_hud.analysis_snapshot").new(spec, opts)` returns an independent
