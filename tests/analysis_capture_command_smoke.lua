@@ -50,6 +50,18 @@ local function run()
         local function group(s,id)
             for _,g in ipairs(s.sections) do if g.id==id then return g end end
         end
+        local function describe_groups(s)
+            local counts={}
+            for _,g in ipairs(s.sections) do
+                counts[#counts+1]=g.id.."="..#g.records
+            end
+            return table.concat(counts,",")
+        end
+        local function record_count(s,id,expected)
+            local g=assert(group(s,id),"missing capture group: "..id)
+            assert(#g.records==expected,id..": expected "..expected
+                .." records, got "..#g.records)
+        end
         local function read(path)
             local f=assert(io.open(path,"rb"))
             local payload=assert(f:read("*a"))
@@ -127,8 +139,27 @@ local function run()
         print("PASS dedicated modifiable C source fixture")
         local path=(dir.."/c snapshot.json"):gsub("\\","/")
         local s,payload=invoke("Hud",path,false,true)
-        assert(s.source.adapter=="c" and #group(s,"source_memory").records==2
-            and not group(s,"registers") and not group(s,"stack"))
+        print("OBSERVED command c evidence: adapter="..s.source.adapter
+            .." "..describe_groups(s))
+        assert(s.source.adapter=="c","C adapter mismatch")
+        record_count(s,"source_memory",2)
+        -- C declares persistent inspection surfaces, not machine state.
+        -- Full capture preserves the declared groups as empty arrays.
+        record_count(s,"registers",0)
+        record_count(s,"registers_before_current_line",0)
+        record_count(s,"stack",0)
+        assert(not group(s,"source_memory_operands"),"unexpected ASM operands in C")
+        for _,id in ipairs({"registers","registers_before_current_line","stack"}) do
+            assert(payload:find('"id":"'..id..'","records":[]',1,true),
+                id..": empty records not encoded as an array")
+        end
+        local expected={"source_memory","scope","scope_members","scope_members_selection",
+            "registers","registers_before_current_line","events","stack","heap","warnings"}
+        assert(#s.sections==#expected,"C capture group count mismatch")
+        for i,id in ipairs(expected) do
+            assert(s.sections[i].id==id,"C capture group order mismatch at "..i)
+        end
+        print("PASS C persistent inspection groups retain empty machine-state evidence")
         invoke("Hud",path,true,false)
         assert(read(path)==payload,"bang overwrote existing file")
         print("OBSERVED command c: groups="..#s.sections.." bytes="..#payload)
@@ -143,10 +174,13 @@ local function run()
         print("PASS dedicated modifiable ASM source fixture")
         local asm_path=(dir.."/asm with text.json"):gsub("\\","/")
         local asm,bytes=invoke("Tutor",asm_path,true,true)
-        assert(asm.source.adapter=="asm" and #group(asm,"registers").records==50
-            and #group(asm,"registers_before_current_line").records==50
-            and #group(asm,"stack").records==6
-            and #group(asm,"source_memory_operands").records==1)
+        print("OBSERVED command asm evidence: adapter="..asm.source.adapter
+            .." "..describe_groups(asm))
+        assert(asm.source.adapter=="asm","ASM adapter mismatch")
+        record_count(asm,"registers",50)
+        record_count(asm,"registers_before_current_line",50)
+        record_count(asm,"stack",6)
+        record_count(asm,"source_memory_operands",1)
         print("OBSERVED command asm: groups="..#asm.sections.." bytes="..#bytes)
         print("PASS combined scope/low-level capture and optional section-model text")
         local rejected=(dir.."/rejected.json"):gsub("\\","/")
