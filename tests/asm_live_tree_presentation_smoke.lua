@@ -306,7 +306,7 @@ local function run()
             assert(r and r.source_line==e.origin and r.resolved==e.resolved
                 and r.value==e.value and r.label==e.label)
             local tick=api.nvim_buf_get_changedtick(buf)
-            local rich_prefix
+            local rich_prefix, rich_alias_prefix, rich_model_prefix, rich_model_alias_prefix
             for _,mode in ipairs({"rich","tagged","markers","plain"}) do
                 vim.cmd("HudVisualMode "..mode)
                 -- Mirror the explicitly selected mode in the independent
@@ -369,8 +369,63 @@ local function run()
                     assert(record.metadata.partial_value.known_mask==e.mask
                         and record.metadata.partial_value.known_value==e.bits)
                 end
-                assert(vim.tbl_contains(group.rendered_lines,parent_text)
-                    and vim.tbl_contains(group.rendered_lines,alias_text),"Recorder mode text mismatch")
+                -- Recorder v1 exports the independent section model, not
+                -- the HUD's additional live register occurrence inspection.
+                -- Both must retain literal certainty; only the live parent
+                -- has the destination role on the focused source occurrence.
+                local alias_label=e.alias=="ah" and "ah : 8-bit @8 [partial]" or
+                    e.alias.." : 64-bit @0 [full]"
+                alias_label=alias_label..suffix
+                local function unique_row(lines,label)
+                    local row, offset
+                    for _,line_text in ipairs(lines) do
+                        local start=line_text:find(label,1,true)
+                        if start and line_text:sub(start)==label then
+                            assert(not row,"duplicate technical row "..label)
+                            row,offset=line_text,start
+                        end
+                    end
+                    assert(row,"missing technical row "..label.." in "..vim.inspect(lines))
+                    return row,row:sub(1,offset-1)
+                end
+                local model_parent,model_prefix=unique_row(group.rendered_lines,e.label)
+                local model_alias,model_alias_prefix=unique_row(group.rendered_lines,alias_label)
+                local alias_start=assert(alias_text:find(alias_label,1,true),alias_text)
+                local alias_prefix=alias_text:sub(1,alias_start-1)
+                local reg_annotation=mode=="tagged" and
+                    (actual>40 and actual<=52 and "[R] " or "[REG] ")
+                    or (mode=="markers" and "R " or "")
+                if mode=="rich" then
+                    rich_alias_prefix=alias_prefix
+                    rich_model_prefix=model_prefix
+                    rich_model_alias_prefix=model_alias_prefix
+                end
+                local observation={
+                    mode=mode,requested_width=width,actual_width=actual,line=e.line,
+                    name=e.name,relevance=e.relevance,annotation=annotation,
+                    parent_text=parent_text,alias_text=alias_text,resolved=e.resolved,
+                    model_parent_text=model_parent,model_alias_text=model_alias,
+                    model_annotation=reg_annotation,wrap=vim.wo[pw].wrap}
+                assert(model_prefix==rich_model_prefix..reg_annotation
+                    and model_alias_prefix==rich_model_alias_prefix..reg_annotation
+                    and alias_prefix==rich_alias_prefix..reg_annotation,
+                    "technical annotation contract mismatch "..vim.json.encode(observation))
+                if e.mask then
+                    for _,literal in ipairs({e.mask,e.bits}) do
+                        local found=false
+                        for _,line_text in ipairs(group.rendered_lines) do
+                            if line_text:find(literal,1,true) then found=true end
+                        end
+                        assert(found,"missing model partial evidence "..literal)
+                    end
+                elseif not e.resolved then
+                    local found=false
+                    for _,line_text in ipairs(group.rendered_lines) do
+                        if line_text:find("unresolved input:",1,true)
+                            and line_text:find("r8",1,true) then found=true end
+                    end
+                    assert(found,"missing model unresolved input")
+                end
                 assert(state.source_context==ctx and inspect.get_mode()=="registers"
                     and api.nvim_get_current_win()==win and api.nvim_get_current_buf()==buf
                     and vim.deep_equal(api.nvim_win_get_cursor(win),{e.line,e.col})
@@ -378,11 +433,8 @@ local function run()
                     and saved.source.buffer_id==buf and saved.source.changedtick==tick
                     and vim.deep_equal(rows,api.nvim_buf_get_lines(pb,0,-1,false)))
                 accessibility_cases=accessibility_cases+1
-                print("OBSERVED technical accessibility "..vim.json.encode({
-                    mode=mode,requested_width=width,actual_width=actual,line=e.line,
-                    name=e.name,relevance=e.relevance,annotation=annotation,
-                    parent_text=parent_text,alias_text=alias_text,resolved=e.resolved,
-                    recorder="exact",wrap=vim.wo[pw].wrap}))
+                observation.recorder="record-exact/model-text-exact"
+                print("OBSERVED technical accessibility "..vim.json.encode(observation))
             end
         end
     end
