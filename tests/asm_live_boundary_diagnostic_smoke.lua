@@ -76,8 +76,17 @@ local function run()
         end
         if e.line==14 then
             local r=assert(reads.rdi)
-            if resolved then assert(r.resolved==true and tostring(r.value)=="4096")
-            else assert(r.resolved==false and r.value==nil,"invented brk argument") end
+            -- Full-width unresolved register copies retain raw operand text.
+            -- The certainty flag, not the presence of source text, determines
+            -- whether a boundary read has a known value.
+            if resolved then
+                assert(r.resolved==true and tostring(r.value)=="4096",
+                    "corrected brk argument did not resolve")
+            else
+                assert(r.resolved==false and r.value=="r8",
+                    "brk argument must remain unresolved source text r8; resolved="
+                        ..tostring(r.resolved).." value="..tostring(r.value))
+            end
         end
         if e.line==17 then
             local k=b.known_effect
@@ -121,6 +130,7 @@ local function run()
                 and w.metadata.rule_check=="missing_required_reads"
                 and w.metadata.register=="rdi" and w.metadata.argument_index==1
                 and w.metadata.boundary_name=="brk"
+                and w.metadata.resolved==false and w.metadata.value=="r8"
                 and w.message:find("has no known value",1,true),"wrong warning evidence")
         end
         local mem={
@@ -146,6 +156,7 @@ local function run()
         return n,#relevant
     end
     local positions=0
+    local warning_id
     local function check(line,resolved)
         api.nvim_win_set_cursor(win,{line,0})
         api.nvim_exec_autocmds("CursorMoved",{group="CodeBlockHUD",buffer=buf,modeline=false})
@@ -156,6 +167,16 @@ local function run()
         local n,nw=truth(ctx.events,ctx.heap,ctx.warnings,ctx.source_memory_operands,line,resolved)
         assert(#ctx.boundary_effects==n)
         for i,b in ipairs(ctx.boundary_effects) do boundary(b,expected[i],resolved) end
+        if line==13 or line==14 then
+            local rdi
+            for _,r in ipairs(line==14 and ctx.registers_before_current_line or ctx.registers) do
+                if r.name=="rdi" then assert(not rdi);rdi=r end
+            end
+            assert(rdi and rdi.source_line==13
+                and rdi.resolved==resolved
+                and rdi.value==(resolved and "4096" or "r8"),
+                "pre-boundary register certainty/source mismatch")
+        end
         for _,id in ipairs({"events","heap","warnings"}) do
             if not sections.is_expanded(id) then assert(sections.toggle(id)) end
         end
@@ -184,11 +205,15 @@ local function run()
         for _,w in ipairs(ctx.warnings) do
             if (w.metadata or {}).rule_source=="boundary_effects" then
                 panel_fact(w,"brk argument")
+                warning_id=w.id
             end
         end
         for i,e in ipairs(expected) do
             local id="event:boundary:"..e.line..":"..i..":"..e.name
             if e.line>line then assert(not targets[id],"future panel event") end
+        end
+        if nw==0 and warning_id then
+            assert(not targets[warning_id],"stale unresolved-argument panel target")
         end
         local panel_text=table.concat(rows," ")
         if line>=11 then
@@ -218,6 +243,15 @@ local function run()
             and api.nvim_buf_get_changedtick(buf)==tick
             and vim.deep_equal(rows,api.nvim_buf_get_lines(panelbuf,0,-1,false)))
         positions=positions+1
+        if line>=14 then
+            local arg
+            for _,r in ipairs(ctx.boundary_effects[2].reads) do
+                if r.register=="rdi" then arg=r end
+            end
+            assert(arg)
+            print("OBSERVED ASM brk input line="..line.." resolved="..tostring(arg.resolved)
+                .." source_value="..tostring(arg.value))
+        end
         print("OBSERVED ASM boundary line="..line.." resolved_arg="..tostring(resolved)
             .." events="..n.." heap="..#ctx.heap.." boundary_warnings="..nw
             .." operands="..#ctx.source_memory_operands.." panel=exact recorder=exact")
