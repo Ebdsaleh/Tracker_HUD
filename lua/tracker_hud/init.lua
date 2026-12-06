@@ -865,6 +865,13 @@ function M.setup(opts)
         callback = update_hud,
     })
 
+    vim.api.nvim_create_autocmd("BufWipeout", {
+        group = hud_group,
+        callback = function(args)
+            require("tracker_hud.hud_nodes").forget_source(args.buf)
+        end,
+    })
+
     vim.api.nvim_create_autocmd("QuitPre", {
         group = hud_group,
         callback = close_panel_before_source_quit,

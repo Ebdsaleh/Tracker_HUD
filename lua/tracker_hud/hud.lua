@@ -1293,6 +1293,7 @@ function M.clear(config)
     last_source_bufnr = nil
     last_source_tick = nil
     panel_line_targets = {}
+    hud_nodes.select_source(nil)
 
     if is_valid_buffer(panel_bufnr) then
         local lines = {}
@@ -1409,6 +1410,8 @@ end
 
 function M.render(context, config, source_winid)
     config = config or {}
+    hud_nodes.select_source(is_valid_window(source_winid)
+        and vim.api.nvim_win_get_buf(source_winid) or nil)
 
     if type(context) == "table"
         and type(context.section_layout) == "table"

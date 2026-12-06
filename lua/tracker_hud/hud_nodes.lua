@@ -8,7 +8,61 @@
 
 local M = {}
 
-local expanded_nodes = {}
+-- Source-local node IDs can collide across buffers and adapters.
+local default_nodes = {}
+local source_nodes = {}
+local expanded_nodes = default_nodes
+local active_bufnr
+local active_filetype
+
+local function select_bank(bufnr, filetype)
+    active_bufnr, active_filetype = bufnr, filetype
+    if not bufnr then
+        expanded_nodes = default_nodes
+        return
+    end
+    local banks = source_nodes[bufnr]
+    if not banks then
+        banks = {}
+        source_nodes[bufnr] = banks
+    end
+    banks[filetype] = banks[filetype] or {}
+    expanded_nodes = banks[filetype]
+end
+
+function M.select_source(bufnr)
+    if type(bufnr) == "number" and bufnr > 0
+        and vim.api.nvim_buf_is_valid(bufnr)
+    then
+        local filetype = vim.bo[bufnr].filetype
+        if active_bufnr ~= bufnr or active_filetype ~= filetype then
+            select_bank(bufnr, filetype)
+        end
+    elseif active_bufnr then
+        select_bank(nil, nil)
+    end
+end
+
+-- Model-only rendering must not change the live source namespace.
+function M.with_source(bufnr, callback)
+    local previous_bufnr, previous_filetype = active_bufnr, active_filetype
+    M.select_source(bufnr)
+    local ok, first, second = pcall(callback)
+    if previous_bufnr and not vim.api.nvim_buf_is_valid(previous_bufnr) then
+        select_bank(nil, nil)
+    else
+        select_bank(previous_bufnr, previous_filetype)
+    end
+    if not ok then error(first, 0) end
+    return first, second
+end
+
+function M.forget_source(bufnr)
+    source_nodes[bufnr] = nil
+    if active_bufnr == bufnr then
+        select_bank(nil, nil)
+    end
+end
 
 
 local function node_has_children(node)
@@ -119,7 +173,9 @@ end
 
 
 function M.reset()
-    expanded_nodes = {}
+    default_nodes = {}
+    source_nodes = {}
+    select_bank(active_bufnr, active_filetype)
 end
 
 

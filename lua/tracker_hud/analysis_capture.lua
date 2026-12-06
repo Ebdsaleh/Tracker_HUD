@@ -93,10 +93,12 @@ local function capture(config, opts)
     local renderer = require("tracker_hud.hud_sections")
     local ctx = context.get_cursor_context(s.buf, config)
     check_context(ctx, s)
-    local rendered, scope_records = renderer.build(ctx, {
-        panel_width = width, config = config, inspect_mode = opts.inspect_mode,
-        capture_scope_records = opts.include_scope == true,
-    })
+    local rendered, scope_records = require("tracker_hud.hud_nodes").with_source(s.buf, function()
+        return renderer.build(ctx, {
+            panel_width = width, config = config, inspect_mode = opts.inspect_mode,
+            capture_scope_records = opts.include_scope == true,
+        })
+    end)
     check_context(ctx, s)
     check(type(rendered) == "table", "capture section model unavailable")
     if opts.include_scope == true then
