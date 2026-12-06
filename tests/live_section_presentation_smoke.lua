@@ -17,6 +17,21 @@ local function run()
     local options={namespace={prefix="Hud"},keymaps={enabled=false},display="panel",
         panel_position="right",panel_size=80,highlights={enabled=true},
         visual_language={mode="rich",colors={enabled=true}},presentation={mode="standard"}}
+    -- Legacy extmark details expose only one group of a stacked highlight
+    -- (Neovim decor_to_dict_legacy). Keep the successful API submission
+    -- by actual returned mark ID, then independently read back the mark.
+    -- Do not substitute a model-only assertion for installed extmarks.
+    local ns=assert(api.nvim_get_namespaces().tracker_hud_render_highlights)
+    local submitted={}
+    local real_set_extmark=api.nvim_buf_set_extmark
+    api.nvim_buf_set_extmark=function(bufnr,namespace,row,col,opts)
+        local id=real_set_extmark(bufnr,namespace,row,col,opts)
+        if namespace==ns then
+            submitted[bufnr]=submitted[bufnr] or {}
+            submitted[bufnr][id]={row=row,col=col,opts=vim.deepcopy(opts)}
+        end
+        return id
+    end
     tracker.setup(options)
     local config=require("tracker_hud.config").resolve(options)
     local win=api.nvim_get_current_win()
@@ -76,7 +91,6 @@ local function run()
                 end
             end
             assert(vim.deep_equal(headings,order),"incorrect actual heading order: "..lang)
-            local ns=assert(api.nvim_get_namespaces().tracker_hud_render_highlights)
             local marks=api.nvim_buf_get_extmarks(pb,ns,0,-1,{details=true})
             local band=highlights.group_name(config,"inspect_header")..visual.style_suffixes.current
             local count=0
@@ -93,17 +107,44 @@ local function run()
                 local base=assert(highlights.group_name(config,style))
                 local relevance=id==selected and "inspecting" or "section_idle"
                 local composite=base..visual.style_suffixes[relevance]
-                local matched=false
+                local relevance_group=assert(highlights.group_name(config,relevance))
+                local matched,observed=0,nil
                 for _,mark in ipairs(marks) do
                     if mark[2]+1==indices[id] and mark[3]==0
-                        and (mark[4].end_col or 0)>=#titles[id]
-                        and (contains_group(mark[4].hl_group,composite)
-                            or (contains_group(mark[4].hl_group,base)
-                                and contains_group(mark[4].hl_group,highlights.group_name(config,relevance)))) then
-                        matched=true
+                        and mark[4].end_col==#titles[id] then
+                        local request=assert((submitted[pb] or {})[mark[1]],
+                            "installed title span lacks API submission")
+                        local opts=request.opts
+                        local group=opts.hl_group
+                        local expected=group==composite
+                            or (type(group)=="table" and #group==2
+                                and group[1]==base and group[2]==relevance_group)
+                        if expected then
+                            assert(request.row==mark[2] and request.col==mark[3]
+                                and opts.end_row==mark[4].end_row
+                                and opts.end_col==mark[4].end_col
+                                and opts.priority==mark[4].priority,
+                                "installed title span disagrees with successful API submission")
+                            -- Legacy readback reports one component; a future
+                            -- full stack readback must agree in full and order.
+                            if type(mark[4].hl_group)=="table" then
+                                assert(vim.deep_equal(mark[4].hl_group,group),
+                                    "installed highlight stack differs")
+                            else
+                                assert(contains_group(group,mark[4].hl_group),
+                                    "installed title highlight is not a submitted component")
+                            end
+                            matched=matched+1
+                            observed=mark[4].hl_group
+                        end
                     end
                 end
-                assert(matched,"missing title relevance: "..lang.." "..id.." "..relevance)
+                assert(matched==1,"missing/duplicate title relevance: "..lang.." "..id.." "..relevance)
+                if id==selected then
+                    print("OBSERVED title highlight "..lang.." inspect="..selected
+                        .." readback="..vim.inspect(observed):gsub("%s+"," ")
+                        .." submission=exact installed_range=exact")
+                end
             end
             local segment=assert(highlights.statusline_segment_group(config,visual.section_title_style(selected)))
             local status=vim.wo[pw].statusline
@@ -133,6 +174,7 @@ local function run()
         assert(inspect.get_mode()==order[1],"cycle did not wrap")
         check(order[1])
     end
+    api.nvim_buf_set_extmark=real_set_extmark
     assert(selections==33)
     print("PASS Tracker_HUD live section presentation smoke: adapters=5 selections="..selections)
 end
