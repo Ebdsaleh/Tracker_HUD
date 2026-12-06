@@ -152,16 +152,15 @@ local function get_effect_key(context, effect_spec)
         return nil
     end
 
-    local value = register_infer.get_value_from_context(
-        context,
-        number_register
-    )
+    -- Source text can survive an unresolved register write. It must not
+    -- select a declared boundary variant (or its heap/return semantics).
+    local fact = register_infer.get_fact_from_context(context, number_register)
 
-    if value == nil then
+    if not register_infer.fact_is_resolved(fact) then
         return nil
     end
 
-    return tostring(value)
+    return tostring(fact.value)
 end
 
 
