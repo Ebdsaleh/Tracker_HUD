@@ -3,7 +3,7 @@
 By [@Ebdsaleh](https://github.com/Ebdsaleh)
 
 **Development milestone:** `v0.9.0` (pre-alpha stabilisation baseline)  
-**Runtime-accepted code:** [`b027c9f`](https://github.com/Ebdsaleh/Tracker_HUD/commit/b027c9fd4914858a576846cb8b7749adb1dc6f35) — checkpoint 326  
+**Runtime-accepted code:** [`fc8b75d`](https://github.com/Ebdsaleh/Tracker_HUD/commit/fc8b75d031f666a7fb56ca246118c8591f368011) — CH334, 343/343 tests  
 **Visual-language specification:** [v0.4, updated implementation notes](docs/visual_language.md)
 
 Tracker_HUD is an experimental Neovim plugin that provides a live, cursor-aware code-analysis HUD.
@@ -23,7 +23,7 @@ Tracker_HUD core
 
 Tracker_HUD is not intended to be a normal LSP replacement. Its main goal is to act as an **accessibility-first state tracker**: it shows what the program or machine state means at the current cursor position so the user does not need to hold the whole mental model in working memory.
 
-Tracker_HUD is experimental, not yet an alpha release candidate. The supported display is a docked text panel. Five built-in adapters expose different levels of source-derived evidence; an exposed section does not necessarily imply machine-state analysis.
+Tracker_HUD is experimental and under final alpha-candidate assessment (CH335). It has not been approved for release. The supported display is a docked text panel. Five built-in adapters expose different levels of source-derived evidence; an exposed section does not necessarily imply machine-state analysis.
 
 ## What's new since v0.8.0
 
@@ -34,9 +34,9 @@ Tracker_HUD is experimental, not yet an alpha release candidate. The supported d
 - Shared discovery/replay caches and opt-in profiling; fixture-specific regression measurements, not a universal latency guarantee.
 - Explicit bounded Analysis Recorder v1: single-cursor JSON and inclusive line/native word range JSON, optional section-model text, exclusive file creation and cooperative cancellation.
 
-**Validation:** checkpoint 326 passed 326 unique tests on Windows/Neovim, 30 integrated recorder cases across five adapters (174 paired samples), and the ordinary nine-refresh ASM profile. Physical Ctrl+C cancellation passed in a separate configured Windows C fixture. These results do not certify all interactive behaviours or every language construct.
+**Validation:** CH334 passed 343 unique tests on Windows/Neovim, two matched 840-refresh diagnostic workloads across five adapters and the ordinary nine-refresh ASM profile. CH326 previously passed 30 integrated Recorder cases (174 paired samples); physical Ctrl+C cancellation passed in a separate configured Windows C fixture. Headless panel evidence and timings do not certify all interactive behaviours, physical accessibility or every language construct. See the [candidate assessment](docs/alpha_candidate.md) for the measured scope, limitations and remaining approval gate.
 
-**Current direction:** freeze Recorder v1, diagnose and stabilise the existing HUD, and prepare a presentable 1.0.0 alpha candidate. See the [approved stabilisation plan](docs/alpha_stabilisation.md), [recorder contract](docs/analysis_recorder_v1.md), [semantic facts](docs/semantic_fact_contract.md) and [visual language](docs/visual_language.md).
+**Current direction:** keep Recorder v1 frozen and finish CH335 evidence reconciliation and maintainer review for a proposed 1.0.0 alpha candidate. See the [approved stabilisation plan](docs/alpha_stabilisation.md), [recorder contract](docs/analysis_recorder_v1.md), [semantic facts](docs/semantic_fact_contract.md) and [visual language](docs/visual_language.md).
 
 ---
 
@@ -2223,5 +2223,5 @@ bound by default. Unknown values appear as unknown bytes, and
 physical machine values are **not** claimed to be observed at runtime.
 See `docs/semantic_fact_contract.md` for precision/width limits.
 
-The presentation regression suite passed at checkpoint 326. Comprehensive interactive presentation assessment is still pending; this is not a graphical/GIF renderer.
+The presentation regression suite passed at CH334, including live section, technical register and diagram assertions. Comprehensive interactive presentation assessment remains outside the headless evidence; this is not a graphical/GIF renderer.
 
