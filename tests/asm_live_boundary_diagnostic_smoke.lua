@@ -92,18 +92,35 @@ local function run()
             local k=b.known_effect
             assert(k.returns==false or k.no_return==true or k.does_not_return==true
                 or k.terminates==true or type(k.terminates)=="string","exit lost no-return declaration")
+            assert(#b.writes==0,"exit fabricated a return-register write")
         end
     end
     local function truth(events,heap,warnings,operands,line,resolved)
         local n=0
         for _,e in ipairs(expected) do if e.line<=line then n=n+1 end end
-        assert(#events==n,"unexpected event count @"..line)
-        for i,event in ipairs(events) do
+        -- The final NOP is explicitly declared by the x86-64 processor
+        -- wait/hint event adapter. It is a source observation, not evidence
+        -- of execution after the no-return syscall.
+        local total=n+(line>=18 and 1 or 0)
+        assert(#events==total,"unexpected event count @"..line
+            .." expected="..total.." actual="..#events)
+        for i=1,n do
+            local event=events[i]
             local e=expected[i]
             assert(event.kind=="syscall_event" and event.source_line==e.line and event.name==e.name
                 and event.id=="event:boundary:"..e.line..":"..i..":"..e.name)
             boundary(event.metadata.boundary_effect,e,resolved)
             assert(vim.deep_equal(event.metadata.reads,event.metadata.boundary_effect.reads))
+        end
+        if line>=18 then
+            local nop=events[n+1]
+            assert(nop.id=="event:instruction:18:1:nop" and nop.source_line==18
+                and nop.kind=="processor_event" and nop.category=="processor_hint"
+                and nop.name=="nop" and nop.role=="performs no operation"
+                and nop.metadata.mnemonic=="nop" and nop.metadata.boundary_effect==nil
+                and nop.metadata.instruction_event.kind=="processor_event"
+                and nop.metadata.instruction_event.source_line==18,
+                "wrong NOP source event")
         end
         assert(#heap==(line>=14 and 1 or 0),"unexpected heap count @"..line)
         if line>=14 then
@@ -153,7 +170,7 @@ local function run()
                     "fabricated relative machine address")
             end
         end
-        return n,#relevant
+        return n,#relevant,total
     end
     local positions=0
     local warning_id
@@ -164,7 +181,7 @@ local function run()
         assert(not ctx.unavailable and ctx.cursor.line==line and state.source_bufnr==buf
             and state.source_winid==win and api.nvim_get_current_win()==win)
         assert(ctx.targets.platform=="linux" and ctx.targets.abi=="linux_syscall")
-        local n,nw=truth(ctx.events,ctx.heap,ctx.warnings,ctx.source_memory_operands,line,resolved)
+        local n,nw,total=truth(ctx.events,ctx.heap,ctx.warnings,ctx.source_memory_operands,line,resolved)
         assert(#ctx.boundary_effects==n)
         for i,b in ipairs(ctx.boundary_effects) do boundary(b,expected[i],resolved) end
         if line==13 or line==14 then
@@ -212,6 +229,9 @@ local function run()
             local id="event:boundary:"..e.line..":"..i..":"..e.name
             if e.line>line then assert(not targets[id],"future panel event") end
         end
+        if line<18 then
+            assert(not targets["event:instruction:18:1:nop"],"future NOP panel target")
+        end
         if nw==0 and warning_id then
             assert(not targets[warning_id],"stale unresolved-argument panel target")
         end
@@ -253,7 +273,7 @@ local function run()
                 .." source_value="..tostring(arg.value))
         end
         print("OBSERVED ASM boundary line="..line.." resolved_arg="..tostring(resolved)
-            .." events="..n.." heap="..#ctx.heap.." boundary_warnings="..nw
+            .." events="..total.." boundaries="..n.." heap="..#ctx.heap.." boundary_warnings="..nw
             .." operands="..#ctx.source_memory_operands.." panel=exact recorder=exact")
         return s.sections
     end
