@@ -1,0 +1,178 @@
+-- CH332: actual standard Register tree value and relevance presentation.
+-- Source expectations independent of renderer and Recorder section model.
+local function run()
+    dofile("tests/test_runtime.lua").use_working_tree()
+    local root=vim.fn.stdpath("data").."/lazy/nvim-treesitter"
+    if vim.fn.isdirectory(root)==1 then vim.opt.runtimepath:append(root) end
+    local api=vim.api
+    local tracker=require("tracker_hud")
+    local state=require("tracker_hud.state")
+    local hud=require("tracker_hud.hud")
+    local inspect=require("tracker_hud.inspect_mode")
+    local highlights=require("tracker_hud.highlights")
+    local visual=require("tracker_hud.visual_language")
+    local capture=require("tracker_hud.analysis_capture")
+    local export=require("tracker_hud.analysis_export")
+    local options={namespace={prefix="Hud"},keymaps={enabled=false},display="panel",
+        panel_position="right",panel_size=80,highlights={enabled=true},
+        visual_language={mode="rich",colors={enabled=true}},presentation={mode="standard"}}
+    local ns=assert(api.nvim_get_namespaces().tracker_hud_render_highlights)
+    local submitted={}
+    local real_set=api.nvim_buf_set_extmark
+    api.nvim_buf_set_extmark=function(b,n,row,col,opts)
+        local id=real_set(b,n,row,col,opts)
+        if n==ns then
+            submitted[b]=submitted[b] or {}
+            submitted[b][id]={row=row,col=col,opts=vim.deepcopy(opts)}
+        end
+        return id
+    end
+    tracker.setup(options)
+    local config=require("tracker_hud.config").resolve(options)
+    local control=api.nvim_create_buf(false,true)
+    local control_ns=api.nvim_create_namespace("tracker_hud_test_tree_readback")
+    api.nvim_buf_set_lines(control,0,-1,false,{"0123"})
+    local function native(group,priority)
+        local id=real_set(control,control_ns,0,0,{
+            end_row=0,end_col=4,hl_group=group,priority=priority})
+        local m=api.nvim_buf_get_extmark_by_id(control,control_ns,id,{details=true})
+        assert(#m==3 and m[1]==0 and m[2]==0 and m[3].end_row==0 and m[3].end_col==4)
+        assert(api.nvim_buf_del_extmark(control,control_ns,id))
+        return m[3]
+    end
+    local sections=require("tracker_hud.hud_sections")
+    local nodes=require("tracker_hud.hud_nodes")
+    local tree=require("tracker_hud.sections.low_level.register_tree")
+    local source={"bits 64","mov rax, 18446744073709551615","mov rdi, 0   ",
+        "mov rax, 42","nop"}
+    local buf=api.nvim_create_buf(false,false)
+    api.nvim_buf_set_lines(buf,0,-1,false,source)
+    api.nvim_set_current_buf(buf)
+    vim.bo[buf].filetype="asm"
+    local win=api.nvim_get_current_win()
+    assert(vim.treesitter.get_parser(buf,"asm"):parse()[1])
+    local positions=0
+    local function check(line,col,mode,wanted)
+        api.nvim_win_set_cursor(win,{line,col})
+        api.nvim_exec_autocmds("CursorMoved",{group="CodeBlockHUD",buffer=buf,modeline=false})
+        local ctx=assert(state.source_context)
+        assert(not ctx.unavailable and state.source_bufnr==buf and state.source_winid==win
+            and ctx.cursor.line==line and api.nvim_get_current_win()==win)
+        assert(inspect.set_mode(mode))
+        assert(sections.set_expanded("registers",true))
+        for _,root in ipairs(tree.build(ctx.registers,ctx,{config=config})) do nodes.expand_tree(root) end
+        assert(hud.update_panel())
+        local pw
+        for _,w in ipairs(api.nvim_list_wins()) do
+            if hud.is_panel_window(w) then assert(not pw);pw=w end
+        end
+        assert(pw)
+        local pb=api.nvim_win_get_buf(pw)
+        local rows=api.nvim_buf_get_lines(pb,0,-1,false)
+        local marks=api.nvim_buf_get_extmarks(pb,ns,0,-1,{details=true})
+        local targets={}
+        for i=1,#rows do
+            api.nvim_win_set_cursor(pw,{i,0})
+            local target=hud.get_target_at_panel_cursor()
+            if target then targets[target.id]={target=target,row=i} end
+        end
+        local function record(records,name)
+            local found
+            for _,r in ipairs(records) do
+                if r.name==name then assert(not found);found=r end
+            end
+            return assert(found,"missing register "..name)
+        end
+        local function span(row,first,last,style,relevance,priority)
+            local base=assert(highlights.group_name(config,style))
+            local mod=assert(highlights.group_name(config,relevance))
+            local composite=base..visual.style_suffixes[relevance]
+            local count=0
+            for _,m in ipairs(marks) do
+                if m[2]==row-1 and m[3]==first-1 and m[4].end_col==last then
+                    local req=assert((submitted[pb] or {})[m[1]])
+                    local o=req.opts
+                    local g=o.hl_group
+                    if (g==composite or (type(g)=="table" and #g==2
+                        and g[1]==base and g[2]==mod))
+                        and o.priority==visual.highlight_priority_for(style,priority) then
+                        assert(req.row==m[2] and req.col==m[3] and o.end_row==m[2]
+                            and m[4].end_row==m[2] and o.end_col==last)
+                        local ref=native(g,o.priority)
+                        assert(vim.deep_equal(ref.hl_group,m[4].hl_group)
+                            and ref.priority==m[4].priority)
+                        count=count+1
+                    end
+                end
+            end
+            assert(count>=1,"missing "..style.."/"..relevance.." span: "..rows[row])
+        end
+        local tick=api.nvim_buf_get_changedtick(buf)
+        local saved=vim.json.decode(assert(export.encode(assert(capture.capture_current(config,{
+            include_scope=true,include_low_level=true,include_rendered_text=true,
+            panel_width=api.nvim_win_get_width(pw),inspect_mode=mode})))))
+        local regs
+        for _,g in ipairs(saved.sections) do if g.id=="registers" then regs=g.records end end
+        assert(regs)
+        for _,e in ipairs(wanted) do
+            local name,value,origin,relevance,active,style=e[1],e[2],e[3],e[4],e[5],e[6]
+            local r=record(ctx.registers,name)
+            local v=record(regs,name)
+            for _,fact in ipairs({r,v}) do
+                assert(fact.source_line==origin and fact.resolved==true
+                    and tostring(fact.value)==value,"source value mismatch "..name)
+            end
+            assert(r.id==v.id)
+            local entry=assert(targets[r.id],"missing rendered "..r.id)
+            local target,row=entry.target,entry.row
+            local text=rows[row]
+            assert(target.source_line==origin and target.relevance==relevance,
+                "wrong target relevance "..name.." "..vim.inspect(target))
+            assert(active==nil or (text:find("*[-]",1,true)~=nil)==active,
+                "wrong active marker "..text)
+            local literal=name.." = "..value.." [full]"
+            local first,last=text:find(literal,1,true)
+            assert(first,"incorrect register display "..text.." expected "..literal)
+            local start=first+#name+3
+            span(row,start,start+#value-1,"value",relevance,235)
+            span(row,first,first+#name-1,style,relevance,style=="destination" and 260 or 240)
+            local alias=assert(targets[r.id..":alias:"..name])
+            assert(alias.target.source_line==origin
+                and rows[alias.row]:find(" = "..value,1,true),
+                "wrong expanded alias value "..rows[alias.row])
+            print("OBSERVED technical register line="..line.." col="..col.." inspect="..mode
+                .." name="..name.." value="..value.." source="..origin.." relevance="..relevance
+                .." active="..tostring(text:find("*[-]",1,true)~=nil).." panel=exact spans=exact recorder=exact")
+        end
+        assert(saved.source.buffer_id==buf and saved.source.changedtick==tick
+            and saved.cursor.line==line and saved.cursor.byte_column==col
+            and state.source_context==ctx and inspect.get_mode()==mode
+            and api.nvim_get_current_win()==win and api.nvim_buf_get_changedtick(buf)==tick
+            and vim.deep_equal(rows,api.nvim_buf_get_lines(pb,0,-1,false)))
+        positions=positions+1
+    end
+    local max="18446744073709551615"
+    local past={"rax",max,2,"historical",false,"register"}
+    local zero_past={"rdi","0",3,"historical",false,"register"}
+    check(2,4,"registers",{{"rax",max,2,"focused",true,"destination"}})
+    check(3,4,"registers",{past,{"rdi","0",3,"focused",true,"destination"}})
+    check(3,4,"scope",{past,{"rdi","0",3,"contextual",nil,"register"}})
+    check(3,11,"registers",{past,{"rdi","0",3,"current",true,"register"}})
+    check(4,4,"registers",{{"rax","42",4,"focused",true,"destination"},zero_past})
+    check(5,0,"registers",{{"rax","42",4,"historical",false,"register"},zero_past})
+    check(2,4,"registers",{{"rax",max,2,"focused",true,"destination"}})
+    api.nvim_buf_set_lines(buf,3,4,false,{"mov rax, 43"})
+    check(4,4,"registers",{{"rax","43",4,"focused",true,"destination"},zero_past})
+    api.nvim_buf_set_lines(buf,3,4,false,{source[4]})
+    check(4,4,"registers",{{"rax","42",4,"focused",true,"destination"},zero_past})
+    assert(vim.deep_equal(api.nvim_buf_get_lines(buf,0,-1,false),source))
+    api.nvim_buf_set_extmark=real_set
+    api.nvim_buf_delete(control,{force=true})
+    assert(positions==9)
+    print("PASS Tracker_HUD ASM live technical tree presentation smoke: positions="..positions)
+end
+local ok,err=xpcall(run,debug.traceback)
+if not ok then
+    io.stderr:write("FAIL ASM live technical tree presentation: "..tostring(err).."\n")
+    vim.cmd("cquit 1")
+else vim.cmd("qa!") end
