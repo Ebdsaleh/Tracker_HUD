@@ -52,6 +52,7 @@ local function run()
     local win=api.nvim_get_current_win()
     assert(vim.treesitter.get_parser(buf,"asm"):parse()[1])
     local positions=0
+    local certainty_positions=0
     local function check(line,col,mode,wanted)
         api.nvim_win_set_cursor(win,{line,col})
         api.nvim_exec_autocmds("CursorMoved",{group="CodeBlockHUD",buffer=buf,modeline=false})
@@ -118,6 +119,51 @@ local function run()
             local name,value,origin,relevance,active,style=e[1],e[2],e[3],e[4],e[5],e[6]
             local r=record(ctx.registers,name)
             local v=record(regs,name)
+            if e.certainty then
+                -- Establish the native presentation of unresolved canonical
+                -- state before changing any legacy label or alias contract.
+                for _,fact in ipairs({r,v}) do
+                    assert(fact.source_line==origin and fact.resolved==false,
+                        "unexpected resolved state "..name)
+                    if e.mask then
+                        local partial=assert(fact.metadata.partial_value)
+                        assert(partial.known_mask==e.mask and partial.known_value==e.bits,
+                            "partial certainty mismatch "..name)
+                    end
+                end
+                assert(r.id==v.id and r.value==v.value)
+                local parent=assert(targets[r.id],"missing certainty row "..r.id)
+                local alias=assert(targets[r.id..":alias:"..e.alias],"missing written alias "..e.alias)
+                assert(parent.target.source_line==origin and alias.target.source_line==origin)
+                assert(type(parent.target.relevance)=="string")
+                local function installed(row)
+                    local out={}
+                    for _,m in ipairs(marks) do
+                        if m[2]==row-1 then
+                            local req=assert((submitted[pb] or {})[m[1]])
+                            local o=req.opts
+                            if o.hl_group and o.end_col and o.end_col>req.col
+                                and o.end_row==req.row then
+                                assert(req.row==m[2] and req.col==m[3]
+                                    and o.end_col==m[4].end_col and o.end_row==m[4].end_row)
+                                out[#out+1]={text=rows[row]:sub(req.col+1,o.end_col),
+                                    submitted=o.hl_group,priority=o.priority,
+                                    installed=m[4].hl_group,installed_priority=m[4].priority}
+                            end
+                        end
+                    end
+                    assert(#out>0,"no installed spans for "..rows[row])
+                    return out
+                end
+                print("OBSERVED technical certainty "..vim.json.encode({
+                    line=line,col=col,name=name,source=origin,expected_certainty=e.certainty,
+                    relevance=parent.target.relevance,resolved=r.resolved,raw_value=r.value,
+                    partial=r.metadata and r.metadata.partial_value,
+                    model_label=r.label,recorder_label=v.label,
+                    parent_text=rows[parent.row],alias_text=rows[alias.row],
+                    parent_spans=installed(parent.row),alias_spans=installed(alias.row)}))
+                certainty_positions=certainty_positions+1
+            else
             for _,fact in ipairs({r,v}) do
                 assert(fact.source_line==origin and fact.resolved==true
                     and tostring(fact.value)==value,"source value mismatch "..name)
@@ -143,6 +189,7 @@ local function run()
             print("OBSERVED technical register line="..line.." col="..col.." inspect="..mode
                 .." name="..name.." value="..value.." source="..origin.." relevance="..relevance
                 .." active="..tostring(text:find("*[-]",1,true)~=nil).." panel=exact spans=exact recorder=exact")
+            end
         end
         assert(saved.source.buffer_id==buf and saved.source.changedtick==tick
             and saved.cursor.line==line and saved.cursor.byte_column==col
@@ -166,10 +213,33 @@ local function run()
     api.nvim_buf_set_lines(buf,3,4,false,{source[4]})
     check(4,4,"registers",{{"rax","42",4,"focused",true,"destination"},zero_past})
     assert(vim.deep_equal(api.nvim_buf_get_lines(buf,0,-1,false),source))
+    assert(positions==9)
+    local uncertainty={"bits 64","mov ah, 0x3C","mov rax, r8","mov eax, esi","nop"}
+    api.nvim_buf_set_lines(buf,0,-1,false,uncertainty)
+    local function uncertain(origin,relevance,alias,status,mask,bits)
+        return { [1]="rax",[3]=origin,[4]=relevance,alias=alias,
+            certainty=status,mask=mask,bits=bits }
+    end
+    local ah=uncertain(2,"focused","ah","partial","0x000000000000FF00","0x0000000000003C00")
+    local unknown=uncertain(3,"focused","rax","unknown")
+    local eax=uncertain(4,"focused","eax","partial","0xFFFFFFFF00000000","0x0000000000000000")
+    check(2,4,"registers",{ah})
+    check(3,4,"registers",{unknown})
+    check(4,4,"registers",{eax})
+    check(5,0,"registers",{uncertain(4,"historical","eax","partial",
+        "0xFFFFFFFF00000000","0x0000000000000000")})
+    check(2,4,"registers",{ah})
+    api.nvim_buf_set_lines(buf,1,2,false,{"mov ah, 0x4D"})
+    check(2,4,"registers",{uncertain(2,"focused","ah","partial",
+        "0x000000000000FF00","0x0000000000004D00")})
+    api.nvim_buf_set_lines(buf,1,2,false,{uncertainty[2]})
+    check(2,4,"registers",{ah})
+    assert(vim.deep_equal(api.nvim_buf_get_lines(buf,0,-1,false),uncertainty))
     api.nvim_buf_set_extmark=real_set
     api.nvim_buf_delete(control,{force=true})
-    assert(positions==9)
-    print("PASS Tracker_HUD ASM live technical tree presentation smoke: positions="..positions)
+    assert(positions==16 and certainty_positions==7)
+    print("PASS Tracker_HUD ASM live technical tree presentation smoke: positions="..positions
+        .." certainty_observations="..certainty_positions)
 end
 local ok,err=xpcall(run,debug.traceback)
 if not ok then
