@@ -268,6 +268,128 @@ local function run()
     api.nvim_buf_set_lines(buf,1,2,false,{uncertainty[2]})
     check(2,4,"registers",{ah})
     assert(vim.deep_equal(api.nvim_buf_get_lines(buf,0,-1,false),uncertainty))
+    -- CH333: test literal, colour-independent evidence on actual technical
+    -- rows, not merely the visual mode name or a heading highlight.
+    local accessible_source={"bits 64","mov rdi, 0","mov ah, 0x3C","mov rax, r8","nop"}
+    api.nvim_buf_set_lines(buf,0,-1,false,accessible_source)
+    local accessibility_cases=0
+    local cases={
+        {line=2,col=4,name="rdi",origin=2,label="(general) rdi = 0 [full]",
+            relevance="focused",resolved=true,value="0",alias="rdi",alias_value="0"},
+        {line=3,col=4,name="rax",origin=3,label="(general) rax = <partial> [partial]",
+            relevance="focused",resolved=false,alias="ah",alias_value="60",
+            mask="0x000000000000FF00",bits="0x0000000000003C00"},
+        {line=4,col=4,name="rax",origin=4,label="(general) rax = <unknown> [full]",
+            relevance="focused",resolved=false,value="r8",alias="rax",alias_value="<unresolved>"},
+        {line=5,col=0,name="rax",origin=4,label="(general) rax = <unknown> [full]",
+            relevance="historical",resolved=false,value="r8",alias="rax",alias_value="<unresolved>"},
+    }
+    for _,width in ipairs({32,52,80}) do
+        vim.cmd("HudSize "..width)
+        for _,e in ipairs(cases) do
+            vim.cmd("HudVisualMode rich")
+            config.visual_language.mode="rich"
+            api.nvim_win_set_cursor(win,{e.line,e.col})
+            api.nvim_exec_autocmds("CursorMoved",{group="CodeBlockHUD",buffer=buf,modeline=false})
+            local ctx=assert(state.source_context)
+            assert(ctx.cursor.line==e.line and not ctx.unavailable)
+            assert(inspect.set_mode("registers"))
+            assert(sections.set_expanded("registers",true))
+            for _,root in ipairs(tree.build(ctx.registers,ctx,{config=config})) do
+                nodes.expand_tree(root)
+            end
+            assert(hud.update_panel())
+            local r
+            for _,fact in ipairs(ctx.registers) do
+                if fact.name==e.name then assert(not r);r=fact end
+            end
+            assert(r and r.source_line==e.origin and r.resolved==e.resolved
+                and r.value==e.value and r.label==e.label)
+            local tick=api.nvim_buf_get_changedtick(buf)
+            local rich_prefix
+            for _,mode in ipairs({"rich","tagged","markers","plain"}) do
+                vim.cmd("HudVisualMode "..mode)
+                -- Mirror the explicitly selected mode in the independent
+                -- capture configuration; capture must not alter the live panel.
+                config.visual_language.mode=mode
+                local pw
+                for _,w in ipairs(api.nvim_list_wins()) do
+                    if hud.is_panel_window(w) then assert(not pw);pw=w end
+                end
+                assert(pw)
+                local pb=api.nvim_win_get_buf(pw)
+                local actual=api.nvim_win_get_width(pw)
+                local rows=api.nvim_buf_get_lines(pb,0,-1,false)
+                local targets={}
+                for i=1,#rows do
+                    api.nvim_win_set_cursor(pw,{i,0})
+                    local target=hud.get_target_at_panel_cursor()
+                    if target then targets[target.id]={target=target,row=i} end
+                end
+                local parent=assert(targets[r.id])
+                local alias=assert(targets[r.id..":alias:"..e.alias])
+                local parent_text=rows[parent.row]
+                local alias_text=rows[alias.row]
+                assert(parent.target.source_line==e.origin and parent.target.relevance==e.relevance
+                    and alias.target.source_line==e.origin)
+                local first=assert(parent_text:find(e.label,1,true),parent_text)
+                local prefix=parent_text:sub(1,first-1)
+                local suffix=" = "..e.alias_value
+                assert(alias_text:sub(-#suffix)==suffix,alias_text)
+                local annotation=""
+                if mode=="rich" then rich_prefix=prefix end
+                if mode=="tagged" then
+                    if e.relevance=="historical" then
+                        annotation=actual>40 and actual<=52 and "[R] " or "[REG] "
+                    else
+                        annotation=actual>40 and actual<=52 and "[D] " or "[DST] "
+                    end
+                elseif mode=="markers" then
+                    annotation=e.relevance=="historical" and "R " or "> "
+                end
+                assert(prefix==rich_prefix..annotation,
+                    "wrong literal annotation "..mode.." width="..actual.." row="..parent_text)
+                if e.mask then
+                    assert(rows[assert(targets[r.id..":known-mask"]).row]:find(e.mask,1,true))
+                    assert(rows[assert(targets[r.id..":known-bits"]).row]:find(e.bits,1,true))
+                elseif not e.resolved then
+                    assert(rows[assert(targets[r.id..":unresolved-input"]).row]:find("r8",1,true))
+                end
+                local saved=vim.json.decode(assert(export.encode(assert(capture.capture_current(config,{
+                    include_scope=true,include_low_level=true,include_rendered_text=true,
+                    panel_width=actual,inspect_mode="registers"})))))
+                local group
+                for _,g in ipairs(saved.sections) do if g.id=="registers" then group=g end end
+                assert(group)
+                local record
+                for _,v in ipairs(group.records) do if v.id==r.id then assert(not record);record=v end end
+                assert(record and record.label==e.label and record.resolved==e.resolved
+                    and record.value==e.value and record.source_line==e.origin)
+                if e.mask then
+                    assert(record.metadata.partial_value.known_mask==e.mask
+                        and record.metadata.partial_value.known_value==e.bits)
+                end
+                assert(vim.tbl_contains(group.rendered_lines,parent_text)
+                    and vim.tbl_contains(group.rendered_lines,alias_text),"Recorder mode text mismatch")
+                assert(state.source_context==ctx and inspect.get_mode()=="registers"
+                    and api.nvim_get_current_win()==win and api.nvim_get_current_buf()==buf
+                    and vim.deep_equal(api.nvim_win_get_cursor(win),{e.line,e.col})
+                    and api.nvim_buf_get_changedtick(buf)==tick
+                    and saved.source.buffer_id==buf and saved.source.changedtick==tick
+                    and vim.deep_equal(rows,api.nvim_buf_get_lines(pb,0,-1,false)))
+                accessibility_cases=accessibility_cases+1
+                print("OBSERVED technical accessibility "..vim.json.encode({
+                    mode=mode,requested_width=width,actual_width=actual,line=e.line,
+                    name=e.name,relevance=e.relevance,annotation=annotation,
+                    parent_text=parent_text,alias_text=alias_text,resolved=e.resolved,
+                    recorder="exact",wrap=vim.wo[pw].wrap}))
+            end
+        end
+    end
+    assert(accessibility_cases==48)
+    print("PASS Tracker_HUD technical accessibility: cases="..accessibility_cases)
+    vim.cmd("HudVisualMode rich")
+    config.visual_language.mode="rich"
     api.nvim_buf_set_extmark=real_set
     api.nvim_buf_delete(control,{force=true})
     assert(positions==16 and certainty_positions==7)
