@@ -740,7 +740,10 @@ local function style_known_node_fields(
             semantic_override and 260 or 240
         )
 
-        if register.value ~= nil then
+        if register.resolved == false then
+            add_pattern_capture_span(line, label_offset, label,
+                " = (<[%a]+>)", "unresolved", 235)
+        elseif register.value ~= nil then
             add_literal_spans(
                 line,
                 label_offset,
@@ -819,6 +822,17 @@ local function style_known_node_fields(
                 "qualifier",
                 240
             )
+        end
+
+        if type(node.register) == "table" and node.register.resolved == false then
+            -- Style only the appended value, never a matching digit in
+            -- the alias width or offset earlier in the same row.
+            local start_col = label:match(" = ()")
+            if start_col then
+                hud_text.add_span(line, label_offset + start_col - 1,
+                    label_offset + #label,
+                    node.projected_value ~= nil and "value" or "unresolved", 235)
+            end
         end
     elseif node.kind == "stack"
         and type(node.stack_entry) == "table"

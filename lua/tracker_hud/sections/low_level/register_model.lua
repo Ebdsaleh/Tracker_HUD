@@ -105,6 +105,23 @@ function M.family_for_register(adapter, name)
 end
 
 
+-- A write-mode qualifier describes architecture, not value certainty.
+-- Preserve legacy/static records without an explicit resolved flag.
+function M.unresolved_value_label(register)
+    if not core.is_table(register) or register.resolved ~= false then
+        return nil
+    end
+    local partial = (register.metadata or {}).partial_value
+    if core.is_table(partial)
+        and core.is_non_empty_string(partial.known_mask)
+        and core.is_non_empty_string(partial.known_value)
+    then
+        return "<partial>"
+    end
+    return "<unknown>"
+end
+
+
 function M.build_label(register)
     if not core.is_table(register) then
         return ""
@@ -123,7 +140,10 @@ function M.build_label(register)
         label = "(" .. kind_label .. ") " .. label
     end
 
-    if value ~= nil then
+    local unresolved = M.unresolved_value_label(register)
+    if unresolved then
+        label = label .. " = " .. unresolved
+    elseif value ~= nil then
         if core.is_non_empty_string(alias_written) and alias_written ~= name then
             label = label .. " (" .. alias_written .. " <- " .. tostring(value) .. ")"
         else
@@ -149,8 +169,8 @@ function M.new(opts)
     end
 
     -- The generic lookup model predates explicit certainty. Preserve this
-    -- register-only field for learning/visual presenters without changing
-    -- existing display text or mutating the inference engine's facts.
+    -- register-only field for certainty-aware presenters without mutating
+    -- the inference engine's facts.
     register.resolved = opts.resolved
     register.label = M.build_label(register)
 

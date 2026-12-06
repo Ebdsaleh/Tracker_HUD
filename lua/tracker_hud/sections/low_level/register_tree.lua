@@ -4,6 +4,8 @@
 
 local core = require("tracker_hud.core")
 local lookup_tree = require("tracker_hud.sections.templates.lookup_tree")
+local register_model = require("tracker_hud.sections.low_level.register_model")
+local register_value_mask = require("tracker_hud.low_level.register_value_mask")
 
 local M = {}
 
@@ -483,11 +485,19 @@ local function alias_label(register, alias_name, alias_spec)
         end
     end
 
-    if written_alias == alias_name and register.value ~= nil then
-        label = label .. " = " .. tostring(register.value)
+    local projected
+    if written_alias == alias_name then
+        if register.resolved == false then
+            -- Never reuse the canonical fallback expression as an alias
+            -- value. A complete proven alias slice can still be displayed.
+            projected = register_value_mask.read_alias_value(register, alias_spec)
+            label = label .. " = " .. (projected or "<unresolved>")
+        elseif register.value ~= nil then
+            label = label .. " = " .. tostring(register.value)
+        end
     end
 
-    return label
+    return label, projected
 end
 
 
@@ -496,10 +506,12 @@ local function build_alias_node(register, alias_name, alias_spec)
         return nil
     end
 
+    local label, projected = alias_label(register, alias_name, alias_spec)
     return {
         id = register.id .. ":alias:" .. alias_name,
         kind = "register_alias",
-        label = alias_label(register, alias_name, alias_spec),
+        label = label,
+        projected_value = projected,
 
         -- Structured presentation facts. The HUD renderer can target each
         -- visible component without reparsing the label string.
@@ -607,6 +619,20 @@ local function build_register_node(register, context, opts)
     append_source_details(children, register, context, opts)
 
     local metadata = register.metadata or {}
+
+    if register.resolved == false then
+        local partial = metadata.partial_value
+        if register_model.unresolved_value_label(register) == "<partial>" then
+            append_metadata_detail(children, register, "known-mask",
+                "known mask", partial.known_mask)
+            append_metadata_detail(children, register, "known-bits",
+                "known bits", partial.known_value)
+        end
+        if register.value ~= nil then
+            append_metadata_detail(children, register, "unresolved-input",
+                "unresolved input", register.value, { detail_value_style = "unresolved" })
+        end
+    end
 
     if core.is_non_empty_string(metadata.raw_name)
         and metadata.raw_name ~= register.name

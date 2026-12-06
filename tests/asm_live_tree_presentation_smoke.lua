@@ -120,8 +120,8 @@ local function run()
             local r=record(ctx.registers,name)
             local v=record(regs,name)
             if e.certainty then
-                -- Establish the native presentation of unresolved canonical
-                -- state before changing any legacy label or alias contract.
+                -- Assert source certainty independently of its display;
+                -- the visible labels must distinguish state from write mode.
                 for _,fact in ipairs({r,v}) do
                     assert(fact.source_line==origin and fact.resolved==false,
                         "unexpected resolved state "..name)
@@ -135,7 +135,40 @@ local function run()
                 local parent=assert(targets[r.id],"missing certainty row "..r.id)
                 local alias=assert(targets[r.id..":alias:"..e.alias],"missing written alias "..e.alias)
                 assert(parent.target.source_line==origin and alias.target.source_line==origin)
-                assert(type(parent.target.relevance)=="string")
+                assert(parent.target.relevance==relevance)
+                local marker=e.certainty=="partial" and "<partial>" or "<unknown>"
+                local mode=e.alias=="ah" and "partial"
+                    or (e.alias=="eax" and "zero_extend_64" or "full")
+                local expected="(general) rax = "..marker.." ["..mode.."]"
+                assert(r.label==expected and v.label==expected,
+                    "certainty label mismatch "..vim.inspect({r.label,v.label}))
+                assert(rows[parent.row]:find(expected,1,true),rows[parent.row])
+                local a=e.alias=="ah" and (e.bits=="0x0000000000004D00" and "77" or "60")
+                    or "<unresolved>"
+                local alias_suffix=" = "..a
+                assert(rows[alias.row]:sub(-#alias_suffix)==alias_suffix,rows[alias.row])
+                local function certainty_span(row,token,semantic,rel)
+                    local first,last=rows[row]:find(" = "..token,1,true)
+                    assert(first,rows[row])
+                    span(row,first+3,last,semantic,rel,235)
+                end
+                certainty_span(parent.row,marker,"unresolved",relevance)
+                certainty_span(alias.row,a,a=="<unresolved>" and "unresolved" or "value",
+                    alias.target.relevance)
+                if e.mask then
+                    local function detail(id,expected_text)
+                        local found=assert(targets[r.id..":"..id],"missing detail "..id)
+                        assert(rows[found.row]:find(expected_text,1,true),rows[found.row])
+                    end
+                    detail("known-mask","known mask: "..e.mask)
+                    detail("known-bits","known bits: "..e.bits)
+                else
+                    assert(r.value=="r8" and v.value=="r8")
+                    assert(not rows[parent.row]:find(" = r8",1,true))
+                    assert(not rows[alias.row]:find(" = r8",1,true))
+                    local raw=assert(targets[r.id..":unresolved-input"])
+                    assert(rows[raw.row]:find("unresolved input: r8",1,true))
+                end
                 local function installed(row)
                     local out={}
                     for _,m in ipairs(marks) do
