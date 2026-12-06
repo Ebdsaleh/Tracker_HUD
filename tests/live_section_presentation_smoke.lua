@@ -88,6 +88,7 @@ local function run()
         return assert(pw)
     end
     local selections=0
+    local accessibility_cases=0
     for _,f in ipairs(fixtures) do
         local lang,source,order=f[1],f[2],f[3]
         local buf=api.nvim_create_buf(false,false)
@@ -204,11 +205,93 @@ local function run()
         end
         assert(inspect.get_mode()==order[1],"cycle did not wrap")
         check(order[1])
+
+        -- CH333: exercise public visual-mode and size commands in the live
+        -- panel. Record actual width, not just the requested size. This
+        -- tests buffer text, targets, and installed marks, not screen pixels.
+        for _,width in ipairs({32,52,80}) do
+            vim.cmd("HudSize "..width)
+            for _,mode in ipairs({"rich","tagged","markers","plain"}) do
+                vim.cmd("HudVisualMode "..mode)
+                local pw=current_panel()
+                local pb=api.nvim_win_get_buf(pw)
+                local rows=api.nvim_buf_get_lines(pb,0,-1,false)
+                local actual=api.nvim_win_get_width(pw)
+                assert(actual>0 and hud.get_panel_size()==width)
+                local headings,indices={},{}
+                local longest=0
+                for i,row in ipairs(rows) do
+                    longest=math.max(longest,vim.fn.strdisplaywidth(row))
+                    api.nvim_win_set_cursor(pw,{i,0})
+                    local target=hud.get_target_at_panel_cursor()
+                    if target and target.kind=="section" then
+                        assert(not indices[target.id] and titles[target.id]
+                            and row:find(titles[target.id],1,true),
+                            "missing heading text "..lang.." "..mode.." "..width)
+                        indices[target.id]=i
+                        headings[#headings+1]=target.id
+                    end
+                end
+                assert(vim.deep_equal(headings,order),"accessibility heading order")
+                assert(sections.is_expanded("scope_members"))
+                local marks=api.nvim_buf_get_extmarks(pb,ns,0,-1,{details=true})
+                local plain_title=highlights.group_name(config,"plain_active_section_title")
+                local neutral=0
+                local groups={}
+                for _,mark in ipairs(marks) do
+                    local group=mark[4].hl_group
+                    local names=type(group)=="table" and group or {group}
+                    for _,name in ipairs(names) do
+                        if type(name)=="string" then groups[name]=true end
+                    end
+                    if contains_group(group,plain_title) then
+                        assert(mark[2]+1==indices[order[1]] and mark[3]==0
+                            and mark[4].end_col==#titles[order[1]],
+                            "plain selected title range")
+                        neutral=neutral+1
+                    end
+                end
+                local status=vim.wo[pw].statusline
+                assert(status:find(titles[order[1]],1,true))
+                if mode=="plain" then
+                    assert(neutral==1,"plain selected title cue missing/duplicated")
+                    local attrs=api.nvim_get_hl(0,{name=plain_title,link=false})
+                    assert(attrs.underline and attrs.bold,"plain title must have non-colour cue")
+                    assert(status:find(highlights.statusline_segment_group(config,"plain_text"),1,true),
+                        "plain statusline lost neutral style")
+                else
+                    assert(neutral==0,"plain title highlight leaked across modes")
+                end
+                local snapshot=vim.json.decode(assert(export.encode(assert(capture.capture_current(config,{
+                    include_scope=true,include_low_level=true,include_rendered_text=true,
+                    panel_width=actual,inspect_mode=order[1]})))))
+                assert(snapshot.source.buffer_id==buf and snapshot.source.changedtick==tick
+                    and snapshot.cursor.line==2)
+                assert(state.source_context==ctx and inspect.get_mode()==order[1]
+                    and api.nvim_get_current_win()==win and api.nvim_get_current_buf()==buf
+                    and vim.deep_equal(api.nvim_win_get_cursor(win),pos)
+                    and api.nvim_buf_get_changedtick(buf)==tick
+                    and vim.deep_equal(rows,api.nvim_buf_get_lines(pb,0,-1,false)),
+                    "accessibility mode/size changed source publication")
+                local group_names=vim.tbl_keys(groups)
+                table.sort(group_names)
+                accessibility_cases=accessibility_cases+1
+                print("OBSERVED accessibility matrix "..vim.json.encode({
+                    adapter=lang,mode=mode,requested_width=width,actual_width=actual,
+                    rows=#rows,longest_row=longest,wrap=vim.wo[pw].wrap,
+                    headings=headings,selected=order[1],neutral_title_marks=neutral,
+                    groups=group_names,statusline=status}))
+            end
+        end
+        vim.cmd("HudSize 80")
+        vim.cmd("HudVisualMode rich")
     end
     api.nvim_buf_set_extmark=real_set_extmark
     api.nvim_buf_delete(control_buf,{force=true})
     assert(selections==33)
     print("PASS Tracker_HUD live section presentation smoke: adapters=5 selections="..selections)
+    assert(accessibility_cases==60)
+    print("PASS Tracker_HUD live accessibility matrix: cases="..accessibility_cases)
 end
 local ok,err=xpcall(run,debug.traceback)
 if not ok then
