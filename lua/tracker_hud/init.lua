@@ -65,8 +65,11 @@ local function close_panel_before_source_quit()
         return
     end
 
-    -- Only react for normal tracked source buffers.
-    if not is_trackable_buffer(bufnr) then
+    -- A different normal window is not the published source owner.
+    if not is_trackable_buffer(bufnr)
+        or state.source_winid ~= vim.api.nvim_get_current_win()
+        or state.source_bufnr ~= bufnr
+    then
         return
     end
 
@@ -82,8 +85,19 @@ local function close_panel_if_source_window_closed(closed_winid)
         return
     end
 
+    local owner_winid = state.source_winid
+    local owner_bufnr = state.source_bufnr
     vim.schedule(function()
+        -- BufWinEnter or a cursor refresh can publish a replacement owner
+        -- before this deferred callback runs. Never close its panel.
+        if state.source_winid ~= owner_winid
+            or state.source_bufnr ~= owner_bufnr
+        then
+            return
+        end
+
         hud.close_panel()
+        hud.clear(config)
         state.reset_source()
     end)
 end
