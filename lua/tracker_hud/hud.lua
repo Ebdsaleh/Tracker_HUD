@@ -22,7 +22,11 @@ local last_context = nil
 local last_config = nil
 local last_source_winid = nil
 local last_source_bufnr = nil
+local last_source_tick = nil
 local panel_line_targets = {}
+-- Only actual returned panel targets carry this private provenance. Weak
+-- keys avoid retaining rows from previous publications.
+local target_owners = setmetatable({}, { __mode = "k" })
 
 
 
@@ -34,6 +38,24 @@ local function is_valid_buffer(bufnr)
     return bufnr and vim.api.nvim_buf_is_valid(bufnr)
 end
 
+
+local function source_window_matches(winid, bufnr)
+    return is_valid_window(winid)
+        and is_valid_buffer(bufnr)
+        and vim.api.nvim_win_get_buf(winid) == bufnr
+end
+
+local function publication_is_current()
+    return last_context ~= nil
+        and source_window_matches(last_source_winid, last_source_bufnr)
+        and vim.api.nvim_buf_get_changedtick(last_source_bufnr) == last_source_tick
+end
+
+local function target_is_current(target)
+    local owner = target_owners[target]
+    return not owner or (owner.bufnr == last_source_bufnr
+        and owner.tick == last_source_tick and owner.winid == last_source_winid)
+end
 
 local function get_panel_cursor_location()
     if not is_valid_window(panel_winid) then
@@ -1269,6 +1291,7 @@ function M.clear(config)
     last_config = nil
     last_source_winid = nil
     last_source_bufnr = nil
+    last_source_tick = nil
     panel_line_targets = {}
 
     if is_valid_buffer(panel_bufnr) then
@@ -1405,6 +1428,8 @@ function M.render(context, config, source_winid)
     last_source_winid = source_winid
     last_source_bufnr = is_valid_window(source_winid)
         and vim.api.nvim_win_get_buf(source_winid) or nil
+    last_source_tick = is_valid_buffer(last_source_bufnr)
+        and vim.api.nvim_buf_get_changedtick(last_source_bufnr) or nil
 
     render_panel(context, config, source_winid)
 end
@@ -1501,7 +1526,7 @@ end
 
 
 function M.update_panel()
-    if not last_context then
+    if not publication_is_current() then
         return false
     end
 
@@ -1581,6 +1606,12 @@ end
 
 
 function M.inspect_source_at_cursor()
+    if not publication_is_current()
+        or vim.api.nvim_get_current_win() ~= last_source_winid
+        or vim.api.nvim_get_current_buf() ~= last_source_bufnr
+    then
+        return false
+    end
     local mode, request = build_source_inspect_request()
     local result = hud_inspect.inspect(mode, request)
 
@@ -1612,6 +1643,12 @@ end
 
 
 function M.expand_all_members_in_scope()
+    if not publication_is_current()
+        or vim.api.nvim_get_current_win() ~= last_source_winid
+        or vim.api.nvim_get_current_buf() ~= last_source_bufnr
+    then
+        return false
+    end
     local mode, request = build_source_inspect_request()
     local result = hud_inspect.expand_all(mode, request)
 
@@ -1643,6 +1680,12 @@ end
 
 
 function M.collapse_all_members_in_scope()
+    if not publication_is_current()
+        or vim.api.nvim_get_current_win() ~= last_source_winid
+        or vim.api.nvim_get_current_buf() ~= last_source_bufnr
+    then
+        return false
+    end
     local mode, request = build_source_inspect_request()
     local result = hud_inspect.collapse_all(mode, request)
 
@@ -1674,7 +1717,7 @@ end
 
 
 function M.refresh()
-    if not last_context then
+    if not publication_is_current() then
         return false
     end
 
@@ -1695,26 +1738,28 @@ end
 
 
 function M.get_target_at_panel_cursor()
-    if not is_valid_window(panel_winid) then
+    if not publication_is_current() or not is_valid_window(panel_winid) then
         return nil
     end
 
     local cursor = vim.api.nvim_win_get_cursor(panel_winid)
     local line_number = cursor[1]
 
-    return panel_line_targets[line_number]
-end
-
-
-local function source_window_matches(winid, bufnr)
-    return is_valid_window(winid)
-        and is_valid_buffer(bufnr)
-        and vim.api.nvim_win_get_buf(winid) == bufnr
+    local target = panel_line_targets[line_number]
+    if target then
+        target_owners[target] = {
+            bufnr = last_source_bufnr, winid = last_source_winid,
+            tick = last_source_tick,
+        }
+    end
+    return target
 end
 
 
 function M.jump_to_target_source(target)
-    if not last_context or type(target) ~= "table" then
+    if not publication_is_current() or type(target) ~= "table"
+        or not target_is_current(target)
+    then
         return false
     end
 
@@ -1741,7 +1786,8 @@ function M.jump_to_target_source(target)
     -- before moving an explicit window, not whichever window became current.
     local focused = pcall(vim.api.nvim_set_current_win, winid)
     if not focused or not source_window_matches(winid, bufnr)
-        or vim.api.nvim_get_current_win() ~= winid or not last_context
+        or vim.api.nvim_get_current_win() ~= winid or not publication_is_current()
+        or not target_is_current(target)
         or last_source_winid ~= winid or last_source_bufnr ~= bufnr
     then
         return false
@@ -1780,7 +1826,9 @@ end
 
 
 function M.toggle_target(target)
-    if not last_context or not target or not target.id then
+    if not publication_is_current() or type(target) ~= "table"
+        or not target.id or not target_is_current(target)
+    then
         return false
     end
 

@@ -120,6 +120,14 @@ local function update_hud(event_args)
 
         -- Do not let the HUD panel become the analyzed source buffer.
         if not is_trackable_buffer(bufnr) then
+            -- A utility window may coexist with a healthy source. But if
+            -- it replaces the source in its own window, retire that owner.
+            if state.source_winid == vim.api.nvim_get_current_win()
+                and state.source_bufnr ~= bufnr
+            then
+                state.reset_source()
+                hud.clear(config)
+            end
             return
         end
 
