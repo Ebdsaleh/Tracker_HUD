@@ -168,24 +168,52 @@ local function run()
         current=healthy(a,"local","7")
         print("OBSERVED availability trial="..trial.." off_owner_capture=isolated live_namespace=preserved")
 
-        -- Delete the actual published source. Neovim may select another
-        -- source or clear the publication; neither may retain the old owner.
+        -- Give native buffer deletion a surviving normal source window.
+        -- Wiping a displayed buffer can close its window; the original
+        -- window ID is not a lifetime guarantee of nvim_buf_delete().
+        local deleted_win=win
+        vim.cmd("aboveleft split")
+        local survivor=api.nvim_get_current_win()
+        assert(survivor~=deleted_win)
+        api.nvim_win_set_buf(survivor,b)
+        api.nvim_set_current_win(deleted_win)
+        refresh(a)
+        current=healthy(a,"local","7")
+        assert(state.source_winid==deleted_win and state.source_bufnr==a)
         api.nvim_buf_delete(a,{force=true})
         local done=false
         vim.schedule(function() done=true end)
         assert(vim.wait(1000,function() return done end,5))
-        assert(not api.nvim_buf_is_valid(a) and state.source_bufnr~=a)
-        assert(api.nvim_win_is_valid(win) and api.nvim_get_current_win()==win)
+        assert(not api.nvim_buf_is_valid(a) and state.source_bufnr~=a,
+            "deleted buffer retained publication")
+        assert(api.nvim_win_is_valid(survivor)
+            and api.nvim_win_get_buf(survivor)==b,"surviving source lost")
+        win=api.nvim_get_current_win()
+        assert((win==survivor or win==deleted_win) and not hud.is_panel_window(win),
+            "native deletion displaced focus outside surviving source windows")
+        assert(api.nvim_get_current_buf()~=a and vim.bo[api.nvim_get_current_buf()].buftype=="",
+            "deletion did not leave a normal source window")
         reject(current)
         if state.source_bufnr then
-            assert(state.source_winid==win and state.source_bufnr==api.nvim_get_current_buf())
+            assert(state.source_winid==win and state.source_bufnr==api.nvim_get_current_buf(),
+                "replacement publication has wrong owner")
         else
             assert(state.source_context==nil and not hud.refresh() and not hud.update_panel())
         end
+        -- Reuse the actual surviving focused window for the next trial.
         switch(b)
         healthy(b,"local","9")
         assert(not nodes.is_expanded(id,false))
-        print("OBSERVED availability trial="..trial.." active_delete=retired recovery=exact")
+        for _,other in ipairs({deleted_win,survivor}) do
+            if other~=win and api.nvim_win_is_valid(other) then
+                api.nvim_win_close(other,true)
+            end
+        end
+        assert(api.nvim_get_current_win()==win and state.source_bufnr==b
+            and state.source_winid==win,"recovery lost source ownership")
+        print("OBSERVED availability trial="..trial.." active_delete=retired original_window="
+            ..(api.nvim_win_is_valid(deleted_win) and "retained" or "closed")
+            .." recovery=exact")
     end
     print("PASS Tracker_HUD source availability lifecycle smoke: trials=3 transitions=12")
 end
