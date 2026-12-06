@@ -23,6 +23,7 @@ local last_config = nil
 local last_source_winid = nil
 local last_source_bufnr = nil
 local last_source_tick = nil
+local last_source_filetype = nil
 local panel_line_targets = {}
 -- Only actual returned panel targets carry this private provenance. Weak
 -- keys avoid retaining rows from previous publications.
@@ -46,15 +47,18 @@ local function source_window_matches(winid, bufnr)
 end
 
 local function publication_is_current()
-    return last_context ~= nil
+    return type(last_context) == "table" and not last_context.unavailable
         and source_window_matches(last_source_winid, last_source_bufnr)
+        and vim.api.nvim_buf_is_loaded(last_source_bufnr)
+        and vim.bo[last_source_bufnr].filetype == last_source_filetype
         and vim.api.nvim_buf_get_changedtick(last_source_bufnr) == last_source_tick
 end
 
 local function target_is_current(target)
     local owner = target_owners[target]
     return not owner or (owner.bufnr == last_source_bufnr
-        and owner.tick == last_source_tick and owner.winid == last_source_winid)
+        and owner.tick == last_source_tick and owner.winid == last_source_winid
+        and owner.filetype == last_source_filetype)
 end
 
 local function get_panel_cursor_location()
@@ -1021,7 +1025,7 @@ local function format_panel_lines(context, config)
     local line_spans = {}
     panel_line_targets = {}
 
-    if not context then
+    if not context or context.unavailable then
         local lines = {}
 
         append_line(
@@ -1048,7 +1052,7 @@ local function format_panel_lines(context, config)
             line_styles,
             line_spans,
             hud_text.plain(
-                "No Tree-sitter context available.",
+                context and context.label or "No Tree-sitter context available.",
                 "muted"
             ),
             nil
@@ -1292,6 +1296,7 @@ function M.clear(config)
     last_source_winid = nil
     last_source_bufnr = nil
     last_source_tick = nil
+    last_source_filetype = nil
     panel_line_targets = {}
     hud_nodes.select_source(nil)
 
@@ -1373,7 +1378,7 @@ local function refresh_cursor_inspection(
     source_winid,
     config
 )
-    if type(context) ~= "table" then
+    if type(context) ~= "table" or context.unavailable then
         return false
     end
 
@@ -1433,6 +1438,8 @@ function M.render(context, config, source_winid)
         and vim.api.nvim_win_get_buf(source_winid) or nil
     last_source_tick = is_valid_buffer(last_source_bufnr)
         and vim.api.nvim_buf_get_changedtick(last_source_bufnr) or nil
+    last_source_filetype = is_valid_buffer(last_source_bufnr)
+        and vim.bo[last_source_bufnr].filetype or nil
 
     render_panel(context, config, source_winid)
 end
@@ -1752,7 +1759,7 @@ function M.get_target_at_panel_cursor()
     if target then
         target_owners[target] = {
             bufnr = last_source_bufnr, winid = last_source_winid,
-            tick = last_source_tick,
+            tick = last_source_tick, filetype = last_source_filetype,
         }
     end
     return target

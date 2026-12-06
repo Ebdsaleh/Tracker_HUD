@@ -865,6 +865,33 @@ function M.setup(opts)
         callback = update_hud,
     })
 
+    -- Buffer unload can precede publication of a replacement source.
+    -- Wait until the editor transition settles, then retire only the
+    -- still-obsolete owner. Do not close or focus a replacement window.
+    vim.api.nvim_create_autocmd("BufUnload", {
+        group = hud_group,
+        callback = function(args)
+            if state.source_bufnr ~= args.buf then
+                return
+            end
+            local owner_bufnr, owner_winid = args.buf, state.source_winid
+            vim.schedule(function()
+                if state.source_bufnr ~= owner_bufnr
+                    or state.source_winid ~= owner_winid then
+                    return
+                end
+                if vim.api.nvim_buf_is_valid(owner_bufnr)
+                    and vim.api.nvim_buf_is_loaded(owner_bufnr)
+                    and is_valid_window(owner_winid)
+                    and vim.api.nvim_win_get_buf(owner_winid) == owner_bufnr then
+                    return
+                end
+                state.reset_source()
+                hud.clear(config)
+            end)
+        end,
+    })
+
     vim.api.nvim_create_autocmd("BufWipeout", {
         group = hud_group,
         callback = function(args)
