@@ -36,6 +36,34 @@ local function run()
     local config=require("tracker_hud.config").resolve(options)
     local win=api.nvim_get_current_win()
     vim.o.hidden=true
+    -- Independently calibrate native extmark serialization in a hidden
+    -- scratch buffer. Neovim's legacy reader may expose the secondary
+    -- group's default priority (DECOR_PRIORITY_BASE = 4096), not the
+    -- explicitly supplied primary priority. No renderer or focus changes.
+    local control_buf=api.nvim_create_buf(false,true)
+    local control_ns=api.nvim_create_namespace("tracker_hud_test_title_readback")
+    api.nvim_buf_set_lines(control_buf,0,-1,false,{string.rep(" ",64)})
+    local function native_readback(group,priority,width)
+        local mark_id=real_set_extmark(control_buf,control_ns,0,0,{
+            end_row=0,end_col=width,hl_group=group,priority=priority})
+        local m=api.nvim_buf_get_extmark_by_id(control_buf,control_ns,mark_id,{details=true})
+        assert(#m==3 and m[1]==0 and m[2]==0 and m[3].end_row==0
+            and m[3].end_col==width,"native control range mismatch: "..vim.inspect(m))
+        assert(api.nvim_buf_del_extmark(control_buf,control_ns,mark_id))
+        local d=m[3]
+        if type(d.hl_group)=="table" then
+            assert(vim.deep_equal(d.hl_group,group) and d.priority==priority,
+                "native full-stack control mismatch: "..vim.inspect(d))
+        elseif type(group)=="table" then
+            assert(vim.tbl_contains(group,d.hl_group)
+                and (d.priority==priority or (d.hl_group==group[#group] and d.priority==4096)),
+                "unexpected native legacy stack readback: "..vim.inspect(d))
+        else
+            assert(d.hl_group==group and d.priority==priority,
+                "native scalar control mismatch: "..vim.inspect(d))
+        end
+        return d
+    end
     local extended={"scope","scope_members","registers","events","stack","heap","warnings"}
     local fixtures={
         {"lua",{"local function example(value)","    local result = 7","    return result","end"},
@@ -120,22 +148,25 @@ local function run()
                             or (type(group)=="table" and #group==2
                                 and group[1]==base and group[2]==relevance_group)
                         if expected then
+                            local detail=mark[4]
+                            local diagnostic=lang.." "..id.." "..relevance
+                                .." submitted="..vim.inspect(request)
+                                .." installed="..vim.inspect(mark)
                             assert(request.row==mark[2] and request.col==mark[3]
-                                and opts.end_row==mark[4].end_row
-                                and opts.end_col==mark[4].end_col
-                                and opts.priority==mark[4].priority,
-                                "installed title span disagrees with successful API submission")
-                            -- Legacy readback reports one component; a future
-                            -- full stack readback must agree in full and order.
-                            if type(mark[4].hl_group)=="table" then
-                                assert(vim.deep_equal(mark[4].hl_group,group),
-                                    "installed highlight stack differs")
-                            else
-                                assert(contains_group(group,mark[4].hl_group),
-                                    "installed title highlight is not a submitted component")
-                            end
+                                and opts.end_row==detail.end_row
+                                and opts.end_col==detail.end_col
+                                and detail.end_row==indices[id]-1,
+                                "installed title range mismatch: "..diagnostic)
+                            assert(opts.priority==visual.highlight_priority_for(style)
+                                and opts.priority>150,"incorrect title submission priority: "..diagnostic)
+                            local native=native_readback(group,opts.priority,#titles[id])
+                            assert(vim.deep_equal(detail.hl_group,native.hl_group)
+                                and detail.priority==native.priority,
+                                "installed title differs from native control: "..diagnostic
+                                    .." control="..vim.inspect(native))
                             matched=matched+1
-                            observed=mark[4].hl_group
+                            observed={group=detail.hl_group,submitted_priority=opts.priority,
+                                readback_priority=detail.priority}
                         end
                     end
                 end
@@ -143,7 +174,7 @@ local function run()
                 if id==selected then
                     print("OBSERVED title highlight "..lang.." inspect="..selected
                         .." readback="..vim.inspect(observed):gsub("%s+"," ")
-                        .." submission=exact installed_range=exact")
+                        .." submission=exact installed_range=exact native_priority=exact")
                 end
             end
             local segment=assert(highlights.statusline_segment_group(config,visual.section_title_style(selected)))
@@ -175,6 +206,7 @@ local function run()
         check(order[1])
     end
     api.nvim_buf_set_extmark=real_set_extmark
+    api.nvim_buf_delete(control_buf,{force=true})
     assert(selections==33)
     print("PASS Tracker_HUD live section presentation smoke: adapters=5 selections="..selections)
 end
