@@ -4209,10 +4209,11 @@ local function member_matches_view(
         return false
     end
 
-    -- A Current source interval can include a completed nested owner.
-    -- Positioned locals must not be current beyond that owner's lifetime;
-    -- Show All retains the historical records. Other roles are unchanged.
-    if opts.cursor_line and positioned_local(member)
+    -- Only an explicitly requested Current projection excludes expired
+    -- positioned locals. A cursor_line alone selects historical source
+    -- records, as does Show All. Other roles remain unchanged.
+    if opts.exclude_expired_positioned_locals == true
+        and opts.cursor_line and positioned_local(member)
         and type(member.scope_end_line) == "number"
         and (opts.cursor_line > member.scope_end_line
             or (opts.cursor_line == member.scope_end_line

@@ -917,10 +917,14 @@ local function attach_context_sections(
             scope_discovery_opts
         )
 
+    -- Only the live Current projection opts into expired-local filtering.
+    -- Cursor-prefix discovery and explicit range queries remain historical.
     context.scope_members =
         scope_members.select(
             scope_member_discovery,
-            scope_member_opts
+            vim.tbl_extend("force", scope_member_opts or {}, {
+                exclude_expired_positioned_locals = true,
+            })
         )
 
     profile_end(

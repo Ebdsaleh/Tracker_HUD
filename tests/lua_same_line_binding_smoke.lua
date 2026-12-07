@@ -272,6 +272,42 @@ local function run()
         "unrelated return identity changed")
     if #failures > 0 then error("THUD-QA-002 additional controls: " .. #failures .. " mismatch(es)") end
     print("PASS THUD-QA-002 multiple-name positions, initializer ordering and legacy return identity")
+    -- Historical collector compatibility: a cursor prefix is not the
+    -- same as Current's opt-in lifetime projection. Keep both inner
+    -- declarations after the nested function ends, including their IDs.
+    api.nvim_set_current_win(win)
+    api.nvim_win_set_buf(win, n)
+    local collector = require("tracker_hud.scope_members")
+    local adapter = require("tracker_hud.adapters.lua.init")
+    local root = assert(vim.treesitter.get_parser(n, "lua"):parse()[1]):root()
+    assert(not root:has_error(), "historical compatibility fixture parser error")
+    local discovery = collector.discover(n, root, adapter, {})
+    local historical = collector.select(discovery, { cursor_line = 8 })
+    local direct = collector.collect(n, root, adapter, { cursor_line = 8 })
+    local bounded = collector.select(discovery, {
+        cursor_line = 8, exclude_expired_positioned_locals = true,
+    })
+    local historical_all = collector.select(discovery, {})
+    local function ids(records, line)
+        local found = pick(records, "local", "value", line)
+        local result = {}
+        for _, m in ipairs(found) do result[#result + 1] = m.id end
+        return result
+    end
+    local expected_inner = ids(na.recorded, 4)
+    local expected_outer = ids(na.recorded, 2)
+    for _, records in ipairs({ historical, direct, historical_all }) do
+        expect(#expected_inner == 2 and #expected_outer == 2
+            and vim.deep_equal(ids(records, 4), expected_inner)
+            and vim.deep_equal(ids(records, 2), expected_outer),
+            "historical discovery must preserve both nested binding pairs")
+    end
+    expect(#ids(bounded, 4) == 0
+        and vim.deep_equal(ids(bounded, 2), expected_outer)
+        and vim.deep_equal(ids(no.recorded, 2), expected_outer),
+        "explicit Current lifetime projection must exclude only expired local pair")
+    if #failures > 0 then error("THUD-QA-002 historical compatibility: " .. #failures .. " mismatch(es)") end
+    print("PASS THUD-QA-002 historical collect/select and opt-in Current lifetime compatibility")
     print("PASS Tracker_HUD THUD-QA-002 Lua same-line binding smoke")
 end
 local ok, err = xpcall(run, debug.traceback)
