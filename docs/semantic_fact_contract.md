@@ -85,8 +85,7 @@ showing future source discoveries.
 - `known`: a resolved value, including **0**, **false**, and an
   explicitly represented known `nil` (`is_nil=true`).
 - `unknown`: value is unresolved/not shown to be known from source.
-- `partial`: available expression/symbolic representation but
-  insufficient proof of a concrete numeric value.
+- `partial`: incomplete value knowledge (symbolic evidence or a proven subset of bits). For masked values the paired exact `known_mask` and `known_value` fields identify known bits; bits outside the mask must not be asserted. Known zero remains distinct from unknown.
 - `conditional`: an effect/value depends on a path or condition.
 - Never promote a symbolic address, an unexecuted memory load,
   or a physical CPU runtime value into “known” merely because the
@@ -100,9 +99,7 @@ static hardware register rows masquerading as instruction effects
 and omits future-source facts. The full original HUD is still beneath
 this explanation, and `standard` returns to the unchanged output.
 
-The first preview does **not** yet provide all register aliases as
-byte cells, beginner guidance for every language, graphical drawing,
-animation, visual theme customization, a compiler, or a full debugger.
+The first learning preview was intentionally limited. The later diagram tranche below adds supported alias/partial-state projections; it does not provide beginner guidance for every language, graphical drawing, animation, full theme customization, compilation or runtime debugging.
 Those are future presentation layers, not part of this acceptance.
 
 ## Architecture ownership and extension

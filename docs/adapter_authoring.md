@@ -129,7 +129,7 @@ local result =
 -- result.errors
 ```
 
-This means adapter #5 can live outside the Tracker_HUD repository. The core
+This means an additional adapter can live outside the Tracker_HUD repository; five built-in adapters already exist. The core
 registry, loader, and context engine do not need language-specific edits.
 
 ## Discover the grammar before writing declarations
@@ -225,9 +225,7 @@ What shared construct/member kind describes its meaning?
 The first four answers come from the parser. The last two are semantic decisions
 that belong in the adapter.
 
-The cumulative test suite exercises this workflow against Neovim's bundled Lua
-parser so the documented node/field/token inspection assumptions cannot drift
-silently.
+The cumulative `tests/adapter_grammar_inspection_smoke.lua` exercises the Lua parser's node, field, token and metadata APIs. It does not certify all interactive `:InspectTree` mappings or every parser revision.
 
 ## Construct authoring
 

@@ -11,8 +11,7 @@ The Neovim Tree-sitter `cpp` parser must be installed (for compatible nvim-trees
 
 ## Source-file target directives (same mechanism as ASM)
 
-The validation files begin with **strict comment directives**. They are
-parsed by the existing Tracker_HUD directive scanner, not by the compiler:
+The validation files begin with **strict comment directives** parsed by the existing Tracker_HUD directive scanner, not by the compiler. The example below includes an optional explicit standard; `cpp_adapter_validation.cpp` itself omits `standard=` and uses the configured/default standard:
 
 ```cpp
 // arch=x86-64;

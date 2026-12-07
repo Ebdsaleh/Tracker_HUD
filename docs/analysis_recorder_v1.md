@@ -6,7 +6,7 @@ facts. The in-memory snapshot constructor and explicit current-cursor capture AP
 available, with explicit local JSON export, a manual editor command and
 explicit line/word range recording. No automatic capture or upload is installed.
 
-**Pre-alpha status:** accepted at checkpoint 326, frozen during CH327–335 and retained at CH335 (343/343). Proposed v0.9.1 changes no schema, limits, command or publication contract. Any scope expansion requires demonstrated necessity and maintainer approval.
+**Pre-alpha status:** accepted at checkpoint 326 as recorded in the historical handoff, frozen during CH327–335 and retained at CH335 (343/343 at [c052115](https://github.com/Ebdsaleh/Tracker_HUD/commit/c05211574ca9582a49af7776d690abf044e8749b)). Proposed v0.9.1 changes no schema, limits, command or publication contract. Any scope expansion requires demonstrated necessity and maintainer approval. The documentation audit checked the current source limits and the original CH335 cumulative log, not a new native execution.
 
 ## Constructor
 
@@ -426,6 +426,8 @@ and is explicitly labelled cancelled, never complete.
 
 ## Live verification and integrated acceptance (326)
 
+The following CH325/326 results are historical handoff evidence. The original interactive Ctrl-C capture files and CH326 full logs are not independently available in this documentation audit; do not treat the historical description as fresh interactive verification.
+
 The public command gate at checkpoint 325 passed with isolated startup,
 actual C analysis and exact namespace registration checks. A separate
 interactive run under configured Neovim 0.12.2 on Windows confirmed
@@ -458,6 +460,10 @@ unique tests passed and the ordinary nine-refresh ASM profile passed.
 All 14 tracked deterministic scope-member work counters remained unchanged;
 the six C/C++ campaign work rows and 24 C recorder work rows also matched
 their accepted baselines. These are fixture-specific measurements.
+
+### CH335 cumulative verification
+
+The original CH335 cumulative log at c052115 contains `tests/analysis_record_integration_smoke.lua`, 30 exact-parity cases across five adapters, 174 paired samples and 3,497,556 bytes of session output (sum of the 30 reported byte counts). It reports independent native positions, exact public file parity, one context/model/capture/encode per sample, source/view restoration, idle guard and no panel publication. The snapshot, export, capture, session, line/word range, cooperative cancellation and public-command fixtures also pass in that log. These are native headless regression results, not a second physical Ctrl-C verification. The historical byte total above is from a different revision and is not the CH335 total.
 
 ## Remaining limitations
 

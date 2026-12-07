@@ -17,9 +17,11 @@ CH327–334 are accepted within defined automated fixture coverage. CH335 final 
 | CH333 | 60 cross-adapter and 48 technical accessibility cases, plus existing presentation tests. The observed live mode/width matrix used 32/52/78 columns (requested 32/52/80); this is not exhaustive coverage of the originally planned widths or all presentation-mode combinations. |
 | CH334 | Repeated matched diagnostic workloads and standalone ASM profiling; investigation below. |
 
-The 343-test cumulative suite passed on the same revision in consecutive native runs. The latest independent diagnostic and cumulative diagnostic runs each exercised 840 refreshes, 15 fresh buffers, one persistent process per run, plain/standard mode, default review settings and requested panel width 52. Each covered 600 warm steps, 15 initial refreshes, 15 first forward jumps, 150 covered jumps, 30 edits and 30 reverts. Each recorded 765 scope discovery hits and 75 misses. The ordered workload identities and hit/miss sequences match. All 55 standalone work counters, 21 panel observations, 21 section records (including encoded size), 24 Recorder workload rows and six campaign context rows match the preceding accepted evidence.
+**Evidence provenance:** CH334's 343-test repeated native acceptance at `fc8b75d` is recorded in the retained CH334 handoff. The original independent `trackerHUD_frontier_334.txt` is available and was checked directly in the documentation audit; the CH334 cumulative test, console and standalone profile originals are not available in that audit, so their results and earlier comparisons are **reported historical evidence, not independently verified from the original logs**. The handoff records two 840-refresh runs, 15 fresh buffers and one persistent process each, plain/standard mode, default review settings and requested width 52; 600 warm steps, 15 initial refreshes, 15 first forward jumps, 150 covered jumps, 30 edits and 30 reverts; 765 hits and 75 misses per run. The independent raw log directly confirms those counts. The historical handoff reports matching ordered workloads and deterministic work. CH335's original logs are separately verified below.
 
 ## CH334 performance — fixture-specific, milliseconds
+
+Independent columns were checked against the 840 original samples; cumulative columns and prior-run phase comparisons are retained from the CH334 handoff (not independently verified against the unavailable original cumulative/profile logs).
 
 | Adapter | Warm p95 independent / cumulative | Edit p95 independent / cumulative | Revert p95 independent / cumulative |
 |---|---:|---:|---:|
@@ -35,7 +37,7 @@ Investigation of relative degradation: compared with the prior same-revision cum
 
 ## CH335 final native verification (2026-12-07)
 
-At [c052115](https://github.com/Ebdsaleh/Tracker_HUD/commit/c05211574ca9582a49af7776d690abf044e8749b), working repository and installed plugin matched; independent reliability passed three intentional collector failure trials, render failure invalidation, exact focus/cursor recovery and no-context/source preservation. Full gate: 343/343. Standalone profile: GREEN. The cumulative 840-refresh diagnostic retained 765 hits/75 misses. All 55 standalone work counters, 21 panel and 21 section observations (including bytes), 24 Recorder work rows and six campaign context rows matched CH334. The cumulative suite retained 60 cross-adapter accessibility and 48 technical cases, 16 register positions and seven certainty observations.
+At [c052115](https://github.com/Ebdsaleh/Tracker_HUD/commit/c05211574ca9582a49af7776d690abf044e8749b), the original console shows working repository and installed plugin at that revision. The original `trackerHUD_frontier_335.txt` is an exact normalized-text substring of `trackerHUD_test_results.txt`: three intentional collector failure trials, render failure invalidation, exact focus/cursor recovery and no-context/source preservation passed. The cumulative log has 343 distinct test entries and terminal GREEN 343/343. The standalone nine-refresh `trackerHUD_profile_results.txt` matches the console report. The cumulative diagnostic contains 840 unique samples, 765 hits/75 misses, and the same ordered adapter/trial/index/class/line/reason/hit/miss sequence as the retained CH334 independent log. The 55 standalone work counters, 21 panel and 21 section observations (including bytes), 24 Recorder work rows and six campaign context rows match the recorded CH334 handoff rows; panel/section rows also match the original CH334 independent diagnostic. The cumulative log contains 60 cross-adapter accessibility cases, 48 technical cases, 16 register positions and seven certainty observations. The technical and certainty JSON objects match the retained independent CH333 frontier. All 30 CH335 p95s below were recomputed from the raw rounded samples (nearest rank) and agree with the reported aggregates.
 
 | Adapter | Initial p95 | Warm p95 | First forward p95 | Covered jump p95 | Edit p95 | Revert p95 |
 |---|---:|---:|---:|---:|---:|---:|
@@ -46,6 +48,8 @@ At [c052115](https://github.com/Ebdsaleh/Tracker_HUD/commit/c05211574ca9582a49af
 | ASM | 42.257 | 12.005 | 48.884 | 26.689 | 55.049 | 45.088 |
 
 Milliseconds; per adapter counts 3/120/3/30/6/6. All warm and edit/jump/revert provisional p95 targets met again. Standalone ASM average/max 26.305/50.498 ms. Initial refresh is not warm p95. ASM edit/revert tails decreased compared with CH334 cumulative; C++ edit and warm remain elevated compared with earlier same-production observations. No specific causal speedup or root cause is established.
+
+**Revision boundary:** CH334 `fc8b75d` → CH335 `c052115` changes only README and this assessment. The subsequent reconciliation `a9a6b0f` and audit-only documentation revisions do not constitute fresh native runs. The 343/343 evidence here is the Windows/Neovim result at `c052115`, not a GitHub CI assertion. Raw evidence is retained privately; the documentation audit did not rerun native or interactive fixtures.
 
 ## Limitations and release decision
 

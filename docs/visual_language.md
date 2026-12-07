@@ -306,7 +306,7 @@ another language adapter and not a new inference pass.
 - `cycle` — standard → learning → diagram → standard using existing
   in-memory HUD state; it does not reparse merely to change presentation.
 
-These are implemented **text presentations only**. ASCII byte cells and supported alias/partial-state projections are implemented. Graphical/animated renderers and broader state diagrams remain deferred. CH335 native regression passed, including live text/extmark checks in rich/tagged/markers/plain at observed widths 32/52/78 (requested 32/52/80). Full presentation-mode/width combinations, physical contrast/readability and cross-terminal accessibility remain unverified.
+These are implemented **text presentations only**. ASCII byte cells and supported alias/partial-state projections are implemented. Graphical/animated renderers and broader state diagrams remain deferred. CH335 native regression passed, including 60 cross-adapter and 48 technical live text/extmark cases in rich/tagged/markers/plain at observed widths 32/52/78 (requested 32/52/80), with wrapping enabled. This is not the full planned 40/52/80/120-column matrix or the full standard/learning/diagram combination set. Physical contrast/readability and cross-terminal accessibility remain unverified; see [CH335 evidence](alpha_candidate.md).
 
 The command respects the namespace prefix: with `namespace.prefix =
 "MyHud"`, use `:MyHudPresentation cycle`.

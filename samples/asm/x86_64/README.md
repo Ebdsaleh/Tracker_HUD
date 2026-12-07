@@ -15,7 +15,9 @@ They are intentionally small, readable, and stable. Their job is to make regress
 
 Open a sample in Neovim with Tracker_HUD enabled, then move the cursor over the interesting instruction operands and read the HUD sections.
 
-Recommended checks for `linux_syscall_validation.asm`:
+**Historical sample directive caveat:** `linux_syscall_validation.asm` still contains `; tracker-hud: arch=x86-64`-style comments, which do not satisfy today's strict scanner (`arch`, `platform`, `syntax`, `abi`, `mode`; first 20 lines; one space and final semicolon). Do not treat its existing comments as proof of target selection. For an optional manual check, use a scratch copy with `; arch=x86-64;`, `; platform=linux;`, `; syntax=nasm;`, `; abi=linux_syscall;` in the first 20 lines, replacing the old comments. Keep the committed sample unchanged. Verify the Target line before interpreting syscall evidence. The CH335 cumulative boundary fixture uses strict directives and passed 13 positions; the following manual checks are not independently rerun by the documentation audit.
+
+Recommended checks for `linux_syscall_validation.asm` (with an explicitly verified target):
 
 1. The target should resolve as:
    - `arch=x86-64`

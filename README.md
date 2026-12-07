@@ -4,6 +4,7 @@ By [@Ebdsaleh](https://github.com/Ebdsaleh)
 
 **Development milestone:** `v0.9.0` (published pre-alpha baseline); proposed `v0.9.1` documentation reconciliation  
 **Native-tested baseline:** [c052115](https://github.com/Ebdsaleh/Tracker_HUD/commit/c05211574ca9582a49af7776d690abf044e8749b) — CH335, 343/343 tests (Windows/Neovim)  
+**Evidence boundary:** CH334 ran at [fc8b75d](https://github.com/Ebdsaleh/Tracker_HUD/commit/fc8b75d031f666a7fb56ca246118c8591f368011); CH335 ran at its documentation-only successor. [a9a6b0f](https://github.com/Ebdsaleh/Tracker_HUD/commit/a9a6b0f8aa58f20a641ef25f63025e63ed73f0c7) and subsequent documentation-only audit corrections are not new native test runs.  
 **Visual-language specification:** [v0.4, updated implementation notes](docs/visual_language.md)
 
 Tracker_HUD is an experimental Neovim plugin that provides a live, cursor-aware code-analysis HUD.
@@ -34,7 +35,7 @@ Tracker_HUD remains experimental and pre-alpha. Scheduled stabilisation testing 
 - Shared discovery/replay caches and opt-in profiling; fixture-specific regression measurements, not a universal latency guarantee.
 - Explicit bounded Analysis Recorder v1: single-cursor JSON and inclusive line/native word range JSON, optional section-model text, exclusive file creation and cooperative cancellation.
 
-**Validation:** CH335 passed 343/343 unique tests on Windows/Neovim, an independent reliability frontier, an 840-refresh diagnostic workload across five adapters and the ordinary nine-refresh ASM profile. CH334 included two matched 840-refresh diagnostic runs on the same production code. CH326 previously passed 30 integrated Recorder cases (174 paired samples); physical Ctrl+C cancellation passed in a separate configured Windows C fixture. Headless panel evidence and timings do not certify all interactive behaviours, physical accessibility or every language construct. See the [candidate assessment](docs/alpha_candidate.md) for the measured scope, limitations and deferred alpha gate.
+**Validation:** CH335 passed 343/343 unique tests on Windows/Neovim, an independent reliability frontier, an 840-refresh diagnostic workload across five adapters and the ordinary nine-refresh ASM profile. The CH334 handoff reports two matched 840-refresh diagnostic runs on the same production code; the original independent log was checked directly, while the original cumulative/profile logs were unavailable for this audit. The CH335 cumulative suite itself includes 30 integrated Recorder cases (174 paired samples). The CH326 handoff reported physical Ctrl+C cancellation in a separate configured Windows C fixture; the original interactive capture files are not independently verified in this documentation audit. Headless panel evidence and timings do not certify all interactive behaviours, physical accessibility or every language construct. See the [candidate assessment](docs/alpha_candidate.md) for the measured scope, limitations and deferred alpha gate.
 
 **Current direction:** keep Recorder v1 frozen, reconcile documentation for the proposed v0.9.1 pre-alpha checkpoint, then scope a separate polish and improve campaign. See the [approved stabilisation plan](docs/alpha_stabilisation.md), [recorder contract](docs/analysis_recorder_v1.md), [semantic facts](docs/semantic_fact_contract.md) and [visual language](docs/visual_language.md).
 
@@ -1640,15 +1641,15 @@ The default command names and arguments are:
 
 | Command | Purpose |
 |---|---|
-| `:HudSize <size|auto>` | Resize panel |
-| `:HudPos <left|right|top|bottom>` | Reposition panel |
-| `:HudVisualMode [auto|rich|tagged|markers|plain]` | Visual encoding |
-| `:HudPresentation [standard|learning|diagram|cycle]` | Text presentation |
+| `:HudSize <size\|auto>` | Resize panel |
+| `:HudPos <left\|right\|top\|bottom>` | Reposition panel |
+| `:HudVisualMode [auto\|rich\|tagged\|markers\|plain]` | Visual encoding |
+| `:HudPresentation [standard\|learning\|diagram\|cycle]` | Text presentation |
 | `:HudAdapterStatus` | Adapter readiness |
-| `:HudCacheLimit [on|off|number]` | Inspect/change cache limit |
-| `:HudProfile [show|on|off|reset]` | Opt-in refresh profiling |
+| `:HudCacheLimit [on\|off\|number]` | Inspect/change cache limit |
+| `:HudProfile [show\|on\|off\|reset]` | Opt-in refresh profiling |
 | `:HudCapture[!] <filename>` | Single source snapshot |
-| `:[range]HudRecord[!] <lines|w|W> <filename>` | Bounded range session |
+| `:[range]HudRecord[!] <lines\|w\|W> <filename>` | Bounded range session |
 | `:HudRecordCancel` | Request cooperative cancellation |
 
 Recorder examples:
@@ -1766,18 +1767,9 @@ vim.g.mapleader = " "
 vim.g.maplocalleader = " "
 
 require("lazy").setup({
-    {
-        "nvim-treesitter/nvim-treesitter",
-        build = ":TSUpdate",
-        config = function()
-            require("nvim-treesitter.configs").setup({
-                highlight = {
-                    enable = true,
-                    additional_vim_regex_highlighting = false,
-                },
-            })
-        end,
-    },
+    -- Configure/install compatible Tree-sitter parsers separately, using the
+    -- installation instructions for your chosen nvim-treesitter revision.
+    { "nvim-treesitter/nvim-treesitter" },
 
     {
         "Ebdsaleh/Tracker_HUD",
@@ -1854,7 +1846,7 @@ require("lazy").setup({
 })
 ```
 
-Install the Tree-sitter parsers appropriate for the files you want to inspect.
+Install the Tree-sitter parsers appropriate for the files you want to inspect. This is a Tracker_HUD configuration example, not a certified parser-install recipe for every nvim-treesitter revision. The older `nvim-treesitter.configs` setup API is revision-dependent; do not assume it is available. Use `:HudAdapterStatus` in the source buffer to diagnose adapter/parser readiness.
 
 ---
 

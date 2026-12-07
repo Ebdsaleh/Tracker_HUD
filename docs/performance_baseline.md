@@ -1,8 +1,8 @@
 # Tracker_HUD ERIDU performance baseline
 
-**Current baseline:** CH335 [c052115](https://github.com/Ebdsaleh/Tracker_HUD/commit/c05211574ca9582a49af7776d690abf044e8749b), 343/343 native tests. Windows repository-root `tracker_profile.bat` runs the ordinary nine-refresh ASM fixture; `tracker_full.bat` includes the cross-adapter diagnostic. Standalone diagnostic: `nvim --headless -u NONE -c "luafile tests/diagnostic_baseline_smoke.lua" -c "qa!"` with required parsers installed. Measures 840 refreshes, five adapters, three fresh buffers each, one persistent process, plain/standard, requested width 52; initial, warm, first forward, covered jump, edit and revert are separate. Recorder audits occur outside measured refreshes. See [CH335 stabilisation assessment](alpha_candidate.md) for CH334/335 p95s and relative timing investigation. CH335 standalone ASM average/max 26.305/50.498 ms. Internal refresh timings are not keyboard-to-screen latency.
+**Current baseline:** CH335 [c052115](https://github.com/Ebdsaleh/Tracker_HUD/commit/c05211574ca9582a49af7776d690abf044e8749b), 343/343 native tests. Windows repository-root `tracker_profile.bat` runs the ordinary nine-refresh ASM fixture; `tracker_full.bat` includes the cross-adapter diagnostic. Standalone diagnostic: `nvim --headless -u NONE -c "luafile tests/diagnostic_baseline_smoke.lua" -c "qa!"` with required parsers installed. Measures 840 refreshes, five adapters, three fresh buffers each, one persistent process, plain/standard, requested width 52; initial, warm, first forward, covered jump, edit and revert are separate. Recorder audits occur outside measured refreshes. See [CH335 stabilisation assessment](alpha_candidate.md) for CH334/335 p95s, provenance (original independent CH334 and cumulative CH335 samples versus historical handoff-only figures) and the deferred relative timing investigation. CH335 standalone ASM average/max 26.305/50.498 ms. Internal refresh timings are not keyboard-to-screen latency.
 
-**Purpose:** measure refresh costs and preserve observational workloads. The original interactive scenario below is retained for historical comparison.
+**Purpose:** measure refresh costs and preserve observational workloads. The original interactive scenario below is retained for historical comparison. The automated fixture is the authoritative matched workload; manual refresh counts and reasons may differ.
 
 This is an observational baseline. Do not interpret it as a benchmark of Neovim
 itself, and do not turn wall-clock values into pass/fail CI thresholds.
@@ -78,7 +78,7 @@ threshold.
 :34
 ~~~
 
-This is the first captured refresh after reset.
+This is the intended first measured cursor position; actual interactive refresh classification depends on editor events after reset.
 
 4. Move down exactly one line:
 
@@ -92,19 +92,21 @@ This is the first captured refresh after reset.
 :103
 ~~~
 
-This must classify as a large cursor jump.
+With the default threshold and no intervening captured cursor move, this is a large cursor jump.
 
-6. Make one harmless edit near the start of the file and undo it. For example:
+6. Jump to line 2, then make one harmless edit and undo it. The automated fixture explicitly measures the backward jump before the edit. For example:
 
 ~~~vim
-:2s/Synthetic/SyntheticX/
+:2
+:s/Synthetic/SyntheticX/
 u
 ~~~
 
-7. Change the platform directive and undo it:
+7. Move to line 14, change the platform directive and undo it:
 
 ~~~vim
-:14s/platform=linux/platform=windows/
+:14
+:s/platform=linux/platform=windows/
 u
 ~~~
 
@@ -156,9 +158,7 @@ Leave profiling off during normal use unless measurements are needed.
 
 ## Context subphase measurement refinement
 
-The first ERIDU run proved that outer `context` analysis dominates average
-refresh cost, but the original report only retained eight recent samples and did
-not identify which context collector owns that cost.
+The historical first ERIDU run was reported as context-dominated, with eight recent samples shown and no detailed collector breakdown. That original raw report is not independently verified in this audit. Current nested phases support fixture-specific analysis.
 
 The refined profiler now:
 
