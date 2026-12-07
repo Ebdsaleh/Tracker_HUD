@@ -1,6 +1,6 @@
 # Adapter target dimensions and language-version bundles
 
-**Status:** architectural design contract; implementation is intentionally incremental.
+**Status:** generic target dimensions, availability and C++ standard selection are implemented and regression-tested through CH335. Other dimension examples are design vocabulary, not a supported-target list.
 
 This document records the naming and composition rules for adapter-selected
 semantic dimensions. The core principle is:
@@ -61,17 +61,18 @@ globally mandatory merely because another adapter uses it.
 
 For C++, use the ecosystem term **standard**.
 
-Planned source intent:
+Implemented source directive (first 20 lines; strict grammar):
 
 ```cpp
-// language=cpp;
 // standard=cpp17;
 ```
+
+Filetype selects `cpp`; `language=` is not an implemented selector here. Setup `targets = { standard = "cpp20" }` is supported, with source overriding setup and setup overriding the adapter default.
 
 The built-in C++ adapter remains the `cpp` language-family adapter. The
 selected standard supplies the language-version semantic bundle.
 
-The intended default is:
+The implemented default is:
 
 ```text
 language = cpp
@@ -134,9 +135,8 @@ copied into every bundle. Preferred vocabulary:
 
 ```lua
 availability = {
-    language = "cpp",
+    dimension = "standard",
     since = "cpp11",
-    until = nil,
 }
 ```
 
@@ -144,9 +144,9 @@ For bounded or discontinuous availability:
 
 ```lua
 availability = {
-    language = "cpp",
+    dimension = "standard",
     since = "cpp98",
-    until = "cpp17",
+    ["until"] = "cpp17",
 }
 ```
 
@@ -154,7 +154,8 @@ or, when a range cannot express the rule cleanly:
 
 ```lua
 availability = {
-    standards = {
+    dimension = "standard",
+    values = {
         "cpp98",
         "cpp03",
     },
@@ -250,22 +251,19 @@ implies its family.
 
 ## Adapter-owned dimension declarations
 
-The shared engine should support a generic declaration of selectable
-dimensions while leaving names and accepted values to each adapter.
-
-Conceptually:
+The shared engine supports adapter-owned `target_dimensions` declarations. The examples below are conceptual pseudocode (ellipsis placeholders are not executable Lua); C++ implements the `standard` dimension:
 
 ```lua
 -- C++
-dimensions = {
+target_dimensions = {
     standard = { default = "cpp17", ... },
     platform = { ... },
     abi = { ... },
     dialect = { ... },
 }
 
--- ASM
-dimensions = {
+-- ASM (future conceptual dimensions)
+target_dimensions = {
     variant = { ... },
     syntax = { ... },
     platform = { ... },
@@ -324,38 +322,20 @@ This is preferable to silently applying later-standard semantics.
 
 ## Current implementation boundary
 
-As of this decision, the C/C++ source-target implementation still resolves:
+C and C++ support existing architecture/platform/ABI/syntax/mode metadata. C++ additionally declares `target_dimensions.standard` and the strict `standard=` directive. The default is cpp17; supported values are cpp98, cpp03, cpp11, cpp14, cpp17, cpp20, cpp23, with numeric-string and c++ aliases. Invalid source values are diagnosed and do not activate unsupported semantics. C remains isolated.
 
-```text
-architecture
-platform
-abi
-syntax
-mode
-```
+Shared availability supports dimension-owned inclusive ranges and explicit value sets, with legacy C++ forms retained. Cache identity includes selected semantic dimensions; equivalent canonical aliases reuse identity. Declared gates cover supported lambdas, packs, aliases, structured bindings, concepts, requires, modules and explicit-object parameters. This is not complete ISO-standard validation.
 
-and the ASM implementation still uses its existing architecture/variant
-machinery and `arch` source directive.
+ASM still uses `arch=` / `architecture` and internal variant machinery. Public `variant=` and `language=` selectors, additional ISA families, compiler dialect overlays and exhaustive out-of-standard diagnostics remain deferred. Do not silently reinterpret existing directives.
 
-The following are **design decisions, not yet implemented API**:
-
-- C++ `language=` / `standard=` source directives;
-- C++ standard bundles and availability filtering;
-- default `cpp17` standard resolution in the context engine;
-- ASM user-facing `variant=` terminology;
-- compiler/dialect overlays such as `msvc71`;
-- diagnostics for syntax parsed outside the selected standard/variant bundle.
-
-Implement these incrementally with test-first checkpoints. Do not bypass the
-existing strict directive scanner or silently reinterpret current target
-fields.
+See [adapter authoring](adapter_authoring.md) and [CH335 stabilisation assessment](alpha_candidate.md).
 
 ## Locked design rules
 
 1. Use ecosystem-native terminology.
 2. Keep language family, language standard/version, ISA variant, syntax,
    platform, ABI, mode, and compiler dialect semantically separate.
-3. C++ uses `standard`; built-in default is intended to be `cpp17`.
+3. C++ uses `standard`; built-in default is `cpp17`.
 4. C++ standard selection must regress as well as advance.
 5. ASM uses `variant` for ISA/processor selection; `platform` stays the
    OS/console/machine environment.

@@ -2,7 +2,7 @@
 
 ## Status
 
-This v0.4 specification retains the semantic visual-language baseline and includes updated implementation notes for v0.9.0 (checkpoint 326 accepted). It is not a claim of complete interactive or cross-terminal acceptance.
+This v0.4 specification retains the semantic visual-language baseline and includes pre-alpha implementation notes through CH335 (343/343 native tests). The semantic specification version is unchanged. It is not a claim of complete interactive or cross-terminal acceptance.
 
 It is finalized enough to live in `/docs/` and guide implementation, README wording, and future renderer work. It should still be treated as a living specification: exact color choices can change, and future ASCII/graphical renderers may add presentation forms, but the semantic rules in this document should remain stable unless the project intentionally changes them.
 
@@ -306,7 +306,7 @@ another language adapter and not a new inference pass.
 - `cycle` — standard → learning → diagram → standard using existing
   in-memory HUD state; it does not reparse merely to change presentation.
 
-These are implemented **text presentations only**. ASCII byte cells and supported alias/partial-state projections are implemented. Graphical/animated renderers and broader state diagrams remain deferred. The CH326 regression gate passed; full live accessibility assessment remains pending.
+These are implemented **text presentations only**. ASCII byte cells and supported alias/partial-state projections are implemented. Graphical/animated renderers and broader state diagrams remain deferred. CH335 native regression passed, including live text/extmark checks in rich/tagged/markers/plain at observed widths 32/52/78 (requested 32/52/80). Full presentation-mode/width combinations, physical contrast/readability and cross-terminal accessibility remain unverified.
 
 The command respects the namespace prefix: with `namespace.prefix =
 "MyHud"`, use `:MyHudPresentation cycle`.
@@ -822,7 +822,7 @@ The diagram shows bytes from **most-significant** to
   [00][00][00][00][00][00][00][3C]
 ```
 
-A source-inferred unknown or symbolic result uses `[??]` cells, not misleading zeroes. Partial-known masks preserve fully known bytes without fabricating adjacent bits. Alias overlays identify covered lanes in the canonical 64-bit family; a width-less record does not get an invented 64-bit diagram. Persistent register-bank presentation and alias/partial-state regressions passed in the CH326 cumulative suite. Existing semantic
+A source-inferred unknown or symbolic result uses `[??]` cells, not misleading zeroes. Partial-known masks preserve fully known bytes without fabricating adjacent bits. Alias overlays identify covered lanes in the canonical 64-bit family; a width-less record does not get an invented 64-bit diagram. Persistent register-bank presentation and alias/partial-state regressions passed at CH335. Standard technical text distinguishes known zero, unresolved (`<unresolved>`) and partial masks; write mode is not a register value. Live Inspect annotations need not match independent Recorder section-model annotations. Existing semantic
 colours and `:HudVisualMode plain` are separate from
 these content/detail presets. All regular technical sections
 remain navigable in `diagram` mode.

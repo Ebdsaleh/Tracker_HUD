@@ -6,7 +6,7 @@ facts. The in-memory snapshot constructor and explicit current-cursor capture AP
 available, with explicit local JSON export, a manual editor command and
 explicit line/word range recording. No automatic capture or upload is installed.
 
-**v0.9.0 status:** accepted at checkpoint 326 and frozen during CH327–335. Use the existing instrument for diagnosis; any scope expansion requires demonstrated necessity and maintainer approval. The schema, limits and explicit publication contract remain unchanged.
+**Pre-alpha status:** accepted at checkpoint 326, frozen during CH327–335 and retained at CH335 (343/343). Proposed v0.9.1 changes no schema, limits, command or publication contract. Any scope expansion requires demonstrated necessity and maintainer approval.
 
 ## Constructor
 
@@ -66,7 +66,7 @@ optional inspect_mode and the snapshot options above. Initially it captures
 Source Memory (if available) and the existing Heap, Events and Warnings
 sections in model order. The optional scope projection below extends this
 coverage. Optional low-level capture is described below. Exact final
-panel/Inspect presentation is not captured. The same build is used with or without
+panel/Inspect presentation is not captured. Independent section-model text may use a different annotation (e.g. `[REG]` versus live focused destination `[DST]`), while preserving underlying certainty and value. It is not a screen transcript. The same build is used with or without
 text; normal collector caches and section-model state can be updated.
 
 Window, buffer, changedtick, filetype, adapter object/name and byte cursor
@@ -419,9 +419,7 @@ RecordCancel requests cancellation only of an active traversal, and is
 a harmless no-op when idle. A request must actually reach the command
 callback; the recorder remains synchronous with bounded event processing,
 not an asynchronous command loop. Scheduled callbacks can invoke it during
-a cooperative wait. Interactive keyboard/command-line delivery and Ctrl-C
-behavior require separate live verification; do not promise that typing
-another Ex command during the traversal works. Do not change configuration,
+a cooperative wait. Interactive keyboard/command-line delivery requires separate live verification. CH326 confirmed physical Ctrl-C in one configured Windows C fixture (see below), not general interrupt latency. Do not promise another Ex command during traversal works. Do not change configuration,
 presentation, selection, folds or directory during capture. Failed or
 unsafe traversal produces no file. A safely cancelled prefix can be saved
 and is explicitly labelled cancelled, never complete.

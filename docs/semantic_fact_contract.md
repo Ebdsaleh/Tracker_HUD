@@ -1,6 +1,6 @@
 # Tracker_HUD — Normalized Semantic Facts and Runtime Presentations (v1)
 
-**Status:** v1 contract and existing text-presentation regressions accepted at checkpoint 326; broader native presentation assessment pending.  
+**Status:** v1 contract retained; CH335 native headless regression evidence includes live section, technical register, certainty and diagram checks. Exhaustive interactive/physical-screen assessment remains deferred.  
 **Date:** 2026-11-09  
 **Design objective:** same cursor-time truth, multiple instantly switchable
 presentations for expert use and inclusive programming education.
@@ -161,7 +161,7 @@ static register listings never pretend they came from an executed
 instruction. Try `:HudVisualMode plain` with each preset to prove
 the two mode axes remain independent.
 
-**Historical gate:** the ASM memory-token cursor-focus regression is included in the accepted CH326 suite. Broader live occurrence and boundary assessment remains scheduled for stabilisation.
+**Acceptance:** ASM memory-token cursor-focus regression accepted at CH326; CH330/332/333/335 add defined native semantic, live section and technical text coverage. Physical-screen and exhaustive interactive assessment remain outside this evidence.
 The presence of ordinary working `test.asm` semantics does not by
 itself verify the memory-operand fixture. Do not alter ASM inference
 to make this new presenter work.
@@ -224,5 +224,5 @@ with memory layout or claim x86-64 memory has been inspected.
 
 `tests/byte_diagram_smoke.lua` covers width, conversion, signed
 boundary, known/unknown/partial state and ON/PAST source gating.
-The byte-diagram, alias, persistent-state, semantic-highlighting and partial-mask regressions passed in the CH326 cumulative suite. Live rendering across environments remains to be assessed.
+The byte-diagram, alias, persistent-state, semantic-highlighting and partial-mask regressions passed again at CH335. Standard register rows distinguish known zero, unresolved (`<unresolved>`) and partial values; write mode is separate from value. Live rendering across environments remains to be assessed.
 

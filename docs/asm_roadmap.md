@@ -1,5 +1,7 @@
 # Tracker_HUD ASM Roadmap
 
+> Historical November 2026 roadmap. Pending statements and proposed work below describe the original checkpoints, not the present backlog. CH335 native fixtures cover shared low-level pipeline/facade extraction, exact width arithmetic, alias writes/zero extension, partial masks, structured memory operands, source-symbol and provider-backed address evidence, replay/discovery caches and live technical/diagram presentation. Full ISA/flag/control-flow coverage, additional architectures, runtime state, full syscall/resource modelling, cross-terminal accessibility and large-file performance remain unestablished. See [CH335 stabilisation assessment](alpha_candidate.md) and [semantic facts](semantic_fact_contract.md).
+
 This document records the current ASM-adapter direction and the remaining work after the hex-width visual guide work.
 
 Baseline before this note:

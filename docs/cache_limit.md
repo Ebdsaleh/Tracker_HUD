@@ -1,6 +1,6 @@
 # Tracker_HUD Cache Limit
 
-Tracker_HUD has a shared analysis cache limit setting for large source files.
+Tracker_HUD exposes a cache-limit setting and helper for an intended initial bounded window. This is not a universal bound on actual parser traversal, memory or refresh cost.
 
 This setting is intended for all adapters over time, including ASM, Python, Lua, C, and C++.
 
@@ -53,4 +53,4 @@ This is the intended general performance direction for chunky files, especially 
 
 ## Current status
 
-The command and shared config/helper are in place. Adapter internals should adopt this policy incrementally and safely. The Python object-model visibility path remains cursor-gated so future model facts are not shown before the cursor reaches them.
+The command and shared configuration/helper are implemented. Separate discovery/replay caches are regression-tested; do not assume they enforce `cache_line_limit` throughout every adapter or guarantee bounded large-file latency. Cursor visibility remains a separate contract. CH335 covers agreed small fixtures, not arbitrary large files. See [performance baseline](performance_baseline.md).

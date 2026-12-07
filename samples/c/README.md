@@ -1,4 +1,4 @@
-# C adapter validation (structural MVP)
+# C adapter validation — structure and source memory observations
 
 Open from the Tracker_HUD repository root:
 
@@ -48,7 +48,7 @@ nvim --headless -u NONE -c "luafile tests/c_cpp_source_directives_smoke.lua"
 - In `if (amount > 0)`, look for **If**, a lexical `Block` when in braces, and local Scope Members.
 - On `counter->value = ...`, look for an **Assignment** construct.
 - On `return` and `advance(&counter, 3)`, look for **Return** and **Call**.
-- No register, heap, or pointer-value tracking is claimed for this first C pass.
+- Registers and Stack remain visible without compiled machine-state inference. `c_memory_observation_validation.c` exercises Heap/Events source allocation/release sites and direct lineage; these do not prove runtime allocation success, ownership, liveness or leaks. Informational source-evidence review is disabled by default (`analysis.source_evidence_review = false`).
 
 No future execution state should be invented. Structural Tree-sitter nodes may contain a complete source range for navigation, but that is **not** evidence of future code having executed.
 
@@ -74,7 +74,4 @@ parameter binding names (e.g. `amount`, not `int amount`), checks that
 struct/class/namespace symbols are emitted, and proves declarations are
 hidden before their line and appear **ON** their source line.
 
-The parameter binding collector uses Tree-sitter's `declarator` field; a
-pointer declarator may still display `*counter`, because the shared
-collector does not yet normalise nested declarator shapes. It must never
-invent pointer values or change runtime state.
+Supported nested pointer/array parameters retain terminal names (e.g. `counter`) and definition/prototype provenance. See `tests/c_cpp_pointer_parameter_provenance_smoke.lua` and `tests/c_cpp_array_parameter_provenance_smoke.lua`. `c_for_loop_lifetime_validation.c` exercises initializer lifetime. CH335 parser/regression evidence passed; arbitrary declarator grammar and runtime pointer values are not certified.

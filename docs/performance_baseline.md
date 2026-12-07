@@ -1,7 +1,8 @@
 # Tracker_HUD ERIDU performance baseline
 
-**Purpose:** measure current refresh costs before adding incremental checkpoints
-or moving more architecture/ABI effect ownership.
+**Current baseline:** CH335 [c052115](https://github.com/Ebdsaleh/Tracker_HUD/commit/c05211574ca9582a49af7776d690abf044e8749b), 343/343 native tests. Windows repository-root `tracker_profile.bat` runs the ordinary nine-refresh ASM fixture; `tracker_full.bat` includes the cross-adapter diagnostic. Standalone diagnostic: `nvim --headless -u NONE -c "luafile tests/diagnostic_baseline_smoke.lua" -c "qa!"` with required parsers installed. Measures 840 refreshes, five adapters, three fresh buffers each, one persistent process, plain/standard, requested width 52; initial, warm, first forward, covered jump, edit and revert are separate. Recorder audits occur outside measured refreshes. See [CH335 stabilisation assessment](alpha_candidate.md) for CH334/335 p95s and relative timing investigation. CH335 standalone ASM average/max 26.305/50.498 ms. Internal refresh timings are not keyboard-to-screen latency.
+
+**Purpose:** measure refresh costs and preserve observational workloads. The original interactive scenario below is retained for historical comparison.
 
 This is an observational baseline. Do not interpret it as a benchmark of Neovim
 itself, and do not turn wall-clock values into pass/fail CI thresholds.
@@ -161,7 +162,7 @@ not identify which context collector owns that cost.
 
 The refined profiler now:
 
-- retains 16 recent samples by default, enough for the standard run;
+- retains up to 256 samples by default (`analysis.profile.max_samples`); the normal report displays the latest 16 by default;
 - records parser/configuration/scope setup separately;
 - records visible and all-scope member collection separately;
 - records the normal register reduction separately;
@@ -170,8 +171,4 @@ The refined profiler now:
 - records source-memory, events, heap and warnings separately;
 - prints the four most expensive nested phases for each recent sample.
 
-Repeat the same exact interactive sequence in this document after the refined
-code gate passes.
-
-The next architecture decision should be based on the nested timings, not only
-the outer `context` total.
+For comparisons, use matched workloads and configurations. Keep deterministic work counters separate from timings; later discovery/replay work is recorded in the historical migration document. Avoid speculative optimisation from a single tail sample.

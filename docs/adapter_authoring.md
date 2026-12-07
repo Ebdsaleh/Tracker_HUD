@@ -443,20 +443,15 @@ is adapter-owned**.
 
 Examples:
 
-- C++ uses `standard` for C++98/C++11/C++17/C++20 because that is the
+- C++ implements `standard` for C++98/C++03/C++11/C++14/C++17/C++20/C++23 because that is the
   ecosystem's normal nomenclature.
-- ASM uses `variant` for processor/ISA selections such as i386, x86_64,
-  m68000 or SH-4; `platform` remains a separate Windows/Linux/console
-  environment dimension.
+- ASM's desired terminology is `variant` for processor/ISA selections; the implemented source selector remains `arch=` with internal variant machinery. i386, m68000 and SH-4 are design examples, not supported adapters. `platform` is a separate environment dimension.
 - Parser capability does not authorize semantics from a later language
   standard or different ISA variant.
 
-The built-in C++ design intends `cpp17` to be the default standard while
-allowing explicit regression to older standards such as C++98 and future
-advancement to C++20/23 through composed semantic bundles.
+The built-in C++ adapter defaults to `cpp17`, with explicit backward and forward selection through adapter-owned `target_dimensions` and shared availability filtering. Source `// standard=cpp20;` overrides setup `targets.standard`. Use `availability = { dimension = "standard", since = "cpp11" }` for a declaration gate; bounded ranges use `["until"]`, explicit sets use `values`. Legacy forms remain compatible. Test both allowed and excluded targets.
 
 See [Adapter target dimensions and language-version bundles](adapter_target_dimensions.md)
 for the locked terminology, availability, bundle, cache-identity, and
-compatibility rules. That document is architectural intent; do not assume
-every described directive/dimension is implemented yet.
+compatibility rules. That document separates the implemented C++ mechanism from future terminology and additional targets.
 

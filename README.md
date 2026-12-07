@@ -2,8 +2,8 @@
 
 By [@Ebdsaleh](https://github.com/Ebdsaleh)
 
-**Development milestone:** `v0.9.0` (pre-alpha stabilisation baseline)  
-**Runtime-accepted code:** [`fc8b75d`](https://github.com/Ebdsaleh/Tracker_HUD/commit/fc8b75d031f666a7fb56ca246118c8591f368011) — CH334, 343/343 tests  
+**Development milestone:** `v0.9.0` (published pre-alpha baseline); proposed `v0.9.1` documentation reconciliation  
+**Native-tested baseline:** [c052115](https://github.com/Ebdsaleh/Tracker_HUD/commit/c05211574ca9582a49af7776d690abf044e8749b) — CH335, 343/343 tests (Windows/Neovim)  
 **Visual-language specification:** [v0.4, updated implementation notes](docs/visual_language.md)
 
 Tracker_HUD is an experimental Neovim plugin that provides a live, cursor-aware code-analysis HUD.
@@ -23,7 +23,7 @@ Tracker_HUD core
 
 Tracker_HUD is not intended to be a normal LSP replacement. Its main goal is to act as an **accessibility-first state tracker**: it shows what the program or machine state means at the current cursor position so the user does not need to hold the whole mental model in working memory.
 
-Tracker_HUD is experimental and under final alpha-candidate assessment (CH335). It has not been approved for release. The supported display is a docked text panel. Five built-in adapters expose different levels of source-derived evidence; an exposed section does not necessarily imply machine-state analysis.
+Tracker_HUD remains experimental and pre-alpha. Scheduled stabilisation testing is complete; the maintainer has deferred alpha release in favour of a separate polish and improve campaign. The supported display is a docked text panel. Five built-in adapters expose different levels of source-derived evidence; an exposed section does not necessarily imply machine-state analysis.
 
 ## What's new since v0.8.0
 
@@ -34,9 +34,9 @@ Tracker_HUD is experimental and under final alpha-candidate assessment (CH335). 
 - Shared discovery/replay caches and opt-in profiling; fixture-specific regression measurements, not a universal latency guarantee.
 - Explicit bounded Analysis Recorder v1: single-cursor JSON and inclusive line/native word range JSON, optional section-model text, exclusive file creation and cooperative cancellation.
 
-**Validation:** CH334 passed 343 unique tests on Windows/Neovim, two matched 840-refresh diagnostic workloads across five adapters and the ordinary nine-refresh ASM profile. CH326 previously passed 30 integrated Recorder cases (174 paired samples); physical Ctrl+C cancellation passed in a separate configured Windows C fixture. Headless panel evidence and timings do not certify all interactive behaviours, physical accessibility or every language construct. See the [candidate assessment](docs/alpha_candidate.md) for the measured scope, limitations and remaining approval gate.
+**Validation:** CH335 passed 343/343 unique tests on Windows/Neovim, an independent reliability frontier, an 840-refresh diagnostic workload across five adapters and the ordinary nine-refresh ASM profile. CH334 included two matched 840-refresh diagnostic runs on the same production code. CH326 previously passed 30 integrated Recorder cases (174 paired samples); physical Ctrl+C cancellation passed in a separate configured Windows C fixture. Headless panel evidence and timings do not certify all interactive behaviours, physical accessibility or every language construct. See the [candidate assessment](docs/alpha_candidate.md) for the measured scope, limitations and deferred alpha gate.
 
-**Current direction:** keep Recorder v1 frozen and finish CH335 evidence reconciliation and maintainer review for a proposed 1.0.0 alpha candidate. See the [approved stabilisation plan](docs/alpha_stabilisation.md), [recorder contract](docs/analysis_recorder_v1.md), [semantic facts](docs/semantic_fact_contract.md) and [visual language](docs/visual_language.md).
+**Current direction:** keep Recorder v1 frozen, reconcile documentation for the proposed v0.9.1 pre-alpha checkpoint, then scope a separate polish and improve campaign. See the [approved stabilisation plan](docs/alpha_stabilisation.md), [recorder contract](docs/analysis_recorder_v1.md), [semantic facts](docs/semantic_fact_contract.md) and [visual language](docs/visual_language.md).
 
 ---
 
@@ -989,7 +989,7 @@ This lets Tracker_HUD derive behavior generically. It does not need separate Ins
 |---|---|
 | `lua` | Supported: scopes, branches, locals, parameters, assignments, returns, values, and structural table members |
 | `asm`, `nasm`, `gas`, `s` | Supported through the ASM adapter and x86-64 variant: labels, registers, Events, Stack, syscall boundaries, Heap routing, warnings, and source inspection |
-| `python` | Structural and lexical scopes, members, comprehensions, pattern/exception bindings, annotation scopes and Events; current-view selection limitations remain | 
+| `python` | Structural and lexical scopes, members, comprehensions, pattern/exception bindings, annotation scopes and Events; bounded current-view annotation projection is regression-tested | 
 | `c` | Structural analysis, declarations, binding/lifetime provenance and source-observed memory call sites; persistent Registers/Stack surfaces without machine-state inference |
 | `cpp` | C-family features, class/namespace/member discovery, supported C++ standard-dependent semantics and source-observed new/delete sites; no compiled machine-state inference |
 | other filetypes | Panel may appear, but structural adapter support is not yet implemented |
@@ -1060,7 +1060,10 @@ In a C++17 source file:
 // abi=win64;
 // syntax=cpp;
 // mode=compiled;
+// standard=cpp17;
 ```
+
+C++ defaults to `cpp17` and supports `cpp98`, `cpp03`, `cpp11`, `cpp14`, `cpp17`, `cpp20`, `cpp23` and numeric/`c++` aliases. Source `standard` overrides setup `targets.standard`; C is isolated. This selects supported semantic declarations, not a compiler mode or parser version. See [target dimensions](docs/adapter_target_dimensions.md).
 
 C/C++ directives are checked only in the first 20 source lines. The
 `syntax` declaration must match the actual filetype's Tree-sitter
@@ -1860,15 +1863,15 @@ Install the Tree-sitter parsers appropriate for the files you want to inspect.
 - Source-derived analysis, not a debugger, compiler, CPU emulator, full interpreter or proof of runtime execution.
 - Unknown/partial values are intentional; unsupported effects, control flow, aliasing and full ownership/lifetime analysis remain incomplete.
 - C/C++ physical registers and runtime stack frames are not inferred from source alone. Heap/Events source observations do not prove allocation success, release, ownership, liveness or leak status.
-- Python current Scope Members selection can omit enclosing annotation-owned records present in Show All; investigation is scheduled during stabilisation.
+- CH328 repaired bounded annotation projection in current Python Scope Members; the native fixture covers ownership, visibility, edits, panel targets and Recorder parity. Arbitrary grammar and annotation combinations are not certified.
 - ASM coverage is deepest for x86-64, especially Linux boundary effects. Other declared target combinations are not equivalent capability guarantees.
-- Source navigation, stale context after failure, window lifecycle, tree state and live presentation require further native assessment.
+- Defined native headless fixtures cover navigation, stale-context invalidation after failures, window/buffer lifecycle, tree isolation and live presentation. Exhaustive interactive and physical-screen coverage remains outstanding.
 - ASCII register diagrams are implemented; broader graphical/animated rendering and stack/heap diagrams are not. Cross-terminal accessibility and minimum Neovim-version support are not certified.
 - Recorder v1 uses local buffer/revision identity, bounded output and cooperative cancellation. It does not capture the exact rendered panel or prove universal cancellation responsiveness.
 
 ## Roadmap
 
-The approved CH327–335 [alpha stabilisation campaign](docs/alpha_stabilisation.md) prioritises semantic correctness, stability, presentation, accessibility, measured performance and release preparation. Recorder v1 is frozen. New language adapters, major architectural expansions, advisory LSP, richer recorder features and unrelated capabilities are deferred. Only evidenced release blockers may justify additional corrective work within the campaign; extensions require explicit review.
+The CH327–335 [stabilisation campaign](docs/alpha_stabilisation.md) has reached its scheduled automated endpoint. Alpha approval and unverified interactive evidence remain deferred. The proposed v0.9.1 is a pre-alpha checkpoint, followed by a separately scoped polish and improve campaign. Recorder v1 remains frozen. Prioritise semantic truth, regression prevention, presentation, accessibility and measured performance. New adapters, major architecture changes, advisory LSP and Recorder extensions require separate approval.
 
 ## Current source structure
 
@@ -2072,8 +2075,16 @@ The old flat x86-64 `register_effects` and `instruction_events` compatibility mo
 - [Visual language and accessibility](docs/visual_language.md)
 - [Normalized semantic facts and presentations](docs/semantic_fact_contract.md)
 - [Analysis Recorder v1](docs/analysis_recorder_v1.md)
-- [Alpha stabilisation and acceptance](docs/alpha_stabilisation.md)
+- [Stabilisation plan and outcome](docs/alpha_stabilisation.md)
+- [CH335 evidence and deferred alpha gate](docs/alpha_candidate.md)
+- [Adapter authoring](docs/adapter_authoring.md)
+- [Adapter target dimensions](docs/adapter_target_dimensions.md)
+- [Cache limit](docs/cache_limit.md)
+- [Performance baseline](docs/performance_baseline.md)
+- [Historical ASM roadmap](docs/asm_roadmap.md)
+- [C/C++ historical adapter record and current status](docs/c_cpp_adapter_status.md)
 - [Historical architecture migration record](docs/architecture_profile_migration.md)
+- Sample guides: [ASM](samples/asm/x86_64/README.md), [C](samples/c/README.md), [C++](samples/cpp/README.md), [Python](samples/python/README.md); [Lua fixtures](samples/lua).
 
 ## Development notes
 
@@ -2105,9 +2116,13 @@ This means semantic meaning should not be duplicated separately in Registers, St
 
 ## Version notes
 
+### Proposed `v0.9.1` (not yet tagged)
+
+Pre-alpha stabilisation checkpoint: CH327–335 automated evidence, 343/343 native tests, failure recovery, semantic and presentation corrections, accessibility fixtures and repeated performance observations. Documentation-only reconciliation follows the final native-tested tree. Alpha approval remains deferred; Recorder v1 is unchanged.
+
 ### `v0.9.0`
 
-Pre-alpha development baseline: checkpoint 326 runtime acceptance, five adapters, source evidence and bounded local recording, shared exact state semantics and text presentations. Documentation reconciliation only at the version boundary; no production changes from the accepted checkpoint. The alpha stabilisation gates are not yet passed.
+Pre-alpha development baseline: checkpoint 326 runtime acceptance, five adapters, source evidence and bounded local recording, shared exact state semantics and text presentations. Documentation reconciliation only at the version boundary; no production changes from the accepted checkpoint. At this historical tag, CH327–335 had not yet been assessed.
 
 ### `v0.8.0`
 
@@ -2223,5 +2238,5 @@ bound by default. Unknown values appear as unknown bytes, and
 physical machine values are **not** claimed to be observed at runtime.
 See `docs/semantic_fact_contract.md` for precision/width limits.
 
-The presentation regression suite passed at CH334, including live section, technical register and diagram assertions. Comprehensive interactive presentation assessment remains outside the headless evidence; this is not a graphical/GIF renderer.
+The presentation regression suite passed again at CH335, including live section, technical register and diagram assertions. Comprehensive interactive presentation assessment remains outside the headless evidence; this is not a graphical/GIF renderer.
 

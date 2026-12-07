@@ -1,5 +1,7 @@
 # Alpha stabilisation — CH327–335
 
+**Outcome (2026-12-07):** CH327–334 accepted in defined automated scope; CH335 final native evidence GREEN at [c052115](https://github.com/Ebdsaleh/Tracker_HUD/commit/c05211574ca9582a49af7776d690abf044e8749b) (343/343). The original plan below is retained as historical approved scope. The maintainer chose a proposed v0.9.1 pre-alpha checkpoint, not an alpha release; the interactive evidence and alpha approval gate are deferred, not passed or waived. A separate polish and improve campaign will follow after the checkpoint. See [CH335 stabilisation assessment](alpha_candidate.md).
+
 Approved 2026-12-05. v0.9.0 is the pre-alpha development boundary; runtime acceptance is checkpoint 326 (b027c9fd4914858a576846cb8b7749adb1dc6f35). The documentation-only boundary does not certify alpha readiness.
 
 ## Scope and evidence

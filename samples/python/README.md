@@ -2,11 +2,11 @@
 
 These samples are manual validation fixtures for the Python adapter.
 
-The Python adapter is intended to be the quick, high-confidence high-level-language win after the harder ASM work. The first milestone focuses on source structure and scope/member visibility, not runtime execution or linting.
+The Python adapter provides supported source structure, scope/member visibility and file-local Data Models observations, not runtime execution or linting. CH335 native fixtures cover ownership, binding visibility, annotation projection and model/panel/Recorder regressions.
 
 ## Requirements
 
-The Python filetype must have a Tree-sitter parser installed in Neovim. If the HUD only shows a global/empty Python context, install the parser first:
+The Python filetype must have a Tree-sitter parser installed in Neovim. In compatible nvim-treesitter setups, install the parser if missing:
 
 ```vim
 :TSInstall python
@@ -19,7 +19,7 @@ Then close and reopen Neovim before validating the sample again.
 Tracker_HUD separates two related ideas:
 
 - **Current structural scope** — where the cursor physically is in the nested source layout, such as an `if`, `for`, `try`, function, class, or module.
-- **Owning/member scope** — the nearest region that owns the Scope Members tree. In Python this is normally a module, class, or function/method.
+- **Owning/member scope** — the nearest region that owns the Scope Members tree. In Python this is normally a module, class or function/method, with supported lambda, comprehension and bounded annotation-scope rules.
 
 For example, inside an `if` nested in `def update`, the HUD should make both facts visible:
 
@@ -69,7 +69,7 @@ Open the object-model sample:
 nvim samples/python/python_object_model_validation.py
 ```
 
-The visible object-model pass currently uses the existing **Events** section to avoid destabilizing the HUD renderer. Python model/object/factory/property/collection facts are grouped under a **Data Models** parent inside Events. Expand Events and then expand Data Models.
+Supported source-derived object-model observations use the **Events** section. Python model/object/factory/property/collection facts are grouped under a **Data Models** parent inside Events. Expand Events and then expand Data Models.
 
 Inside that group, look for entries like:
 
@@ -161,7 +161,7 @@ The dataclass model should expose details such as:
 
 The event state is cursor-position aware: before a mutation call, factory assignment, property assignment, collection mutation, or direct write, known state should still reflect the earlier visible value. After the mutation, factory assignment, property assignment, collection mutation, or direct write, it should reflect the simple file-local effect.
 
-This is a static Tracker_HUD view, not a live Python runtime debugger. It only claims what is visible from the current file up to the cursor position.
+This is a static Tracker_HUD view, not a live Python runtime debugger. Labels like `current state` describe bounded file-local source evidence, not observed runtime values or guaranteed execution.
 
 ## Cursor discovery rule
 
@@ -183,4 +183,4 @@ For `python_object_model_validation.py`, validate this progressively:
 4. After the `ModelThing` block, the full known `ModelThing` model may appear.
 5. `PropertyThing`, `CollectionThing`, `DataThing`, factories, and object instances must stay hidden until the cursor reaches their own declaration or assignment lines.
 
-These samples are not unit tests yet. They are stable manual HUD validation fixtures.
+These samples are manual HUD fixtures; the cumulative suite also includes parser-backed regressions. Other Python samples cover imports, parameters, loop/with/match bindings, lambdas, comprehensions, exception aliases, destructuring, type aliases/parameters, annotation namespace and global/nonlocal isolation, nested structural ownership and shadow provenance. CH328's `tests/python_current_annotation_projection_smoke.lua` verifies current Scope Members, Show All identity, panel targets and Recorder parity across bounded annotation scope and edits. Complete Python runtime or grammar coverage is not implied.

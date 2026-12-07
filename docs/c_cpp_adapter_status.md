@@ -1,5 +1,7 @@
 # Tracker_HUD C / C++ structural adapter baseline
 
+> Historical tranche record. Pending validation and first-pass restrictions below belong to their dated checkpoints. Current CH335: C/C++ expose Scope, Scope Members, Registers, Events, Stack, Heap and Warnings. Registers/Stack do not infer compiled machine state. Native fixtures cover terminal declarator names, supported binding/lifetime/shadow provenance, source allocation/release sites, conservative direct pointer lineage and opt-in informational review (not runtime safety or leak proof). C++ defaults to cpp17 with cpp98–cpp23 selections; C remains isolated. See [target dimensions](adapter_target_dimensions.md), [C guide](../samples/c/README.md), [C++ guide](../samples/cpp/README.md) and [CH335 stabilisation assessment](alpha_candidate.md).
+
 Repository: `Ebdsaleh/Tracker_HUD` — `main` branch. This is an experimental feature tranche, **not** a new released version.
 
 ## Safety boundary

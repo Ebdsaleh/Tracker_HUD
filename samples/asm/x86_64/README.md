@@ -7,7 +7,9 @@ They are intentionally small, readable, and stable. Their job is to make regress
 ## Files
 
 - `linux_syscall_validation.asm` — checks target directives, syscall boundary reads, stack value flow, call/ret handling, branch condition reads, warnings, and hex-width coloring.
-- `memory_operand_validation.asm` — checks spec-based memory operand modeling, focused-token inspection, base/index/scale/displacement roles, memory addressing-mode wording, and LEA address-value inference.
+- `memory_operand_validation.asm` — checks spec-based memory operand modeling, focused-token inspection, base/index/scale/displacement roles, memory addressing-mode wording, and evidence-bounded LEA inference.
+- `alias_write_validation.asm` — register family, alias write and partial-value validation.
+- `performance_baseline.asm` — profiling fixture; see [performance baseline](../../../docs/performance_baseline.md).
 
 ## How to use
 
@@ -39,6 +41,6 @@ Recommended checks for `memory_operand_validation.asm`:
 5. On `-8`, the address role should be `displacement`.
 6. On `[rsp + 8]`, the `rsp` token should show stack-pointer/base wording and address mode `stack-pointer-relative memory address`.
 7. On `[rel msg]`, `msg` should be identified as a symbol component inside the memory/address expression.
-8. After `lea rsi, [rel msg]`, the later `write` syscall should not warn that required argument 2 / `rsi` is unknown.
+8. After `lea rsi, [rel msg]`, a known source label does not prove a machine address. Without appropriate machine-address evidence, the numerical effective address remains unresolved. The later `write` boundary must not fabricate a known numerical `rsi`; do not require the absence of an unknown-argument notice as evidence of correct inference.
 
-These samples are not assembler build targets yet. They are HUD validation fixtures.
+These are source-time HUD fixtures, not assembler build targets or execution traces. CH335 includes parser-backed ASM, alias/mask, address-evidence and live technical presentation regressions; the manual checks are not claims of physical-screen observation.
