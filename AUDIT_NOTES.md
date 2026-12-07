@@ -13,6 +13,18 @@ The maintainer requested an accurate documentation reconciliation before conside
 
 The external reviewer inspected the 17 files changed in `a9a6b0f`, particularly the README, CH335 assessment, stabilisation plan, and performance baseline, plus the tag/ref and commit comparison. Review **does not** independently establish every implementation claim or rerun the Windows/Neovim fixtures. Confirm against source, tests and native evidence before closing an item.
 
+## Living audit-queue protocol — review, verify, clear
+
+This file is a **temporary two-way handoff of outstanding audit work**, not a permanent cumulative findings register. The development agent should read the outstanding AN items, implement/document only within the authorised scope, and respond with a commit/revision-specific handoff and supporting native evidence. **An implementation claim is not independent verification.**
+
+**Reviewer's responsibilities, after the maintainer brings back the agent's result:**
+1. Re-open the exact repository revision, the modified documents and the agent's evidence. Compare each AN item with the actual diff and supported test/validation results; distinguish observed evidence from claims. Do not automatically accept a passing test total as proof of every documentation correction.
+2. For each item independently verified as satisfied, **remove the completed item from this file**, including its outdated instructions; record the resolution, revision and evidence in the review response/commit message or a separately retained historical report as appropriate. Do not call a correction complete if the evidence is missing or its acceptance condition was not met.
+3. For any item incomplete, unclear, unsuccessful or lacking proof, **leave or revise only the outstanding issue** with precise file/line or section, expected correction, reasons and required verification. Add newly identified actionable findings with new stable AN identifiers; do not silently discard unresolved concerns.
+4. Repeat the agent → reviewer loop on later submissions. When **all actionable items have independently cleared**, reduce `AUDIT_NOTES.md` to an **empty file** (keep the file path, do not delete it). Git history and the dated handoffs preserve previous notes and decisions. An empty audit queue means **no outstanding items from this review**, not universal certification of Tracker HUD, alpha readiness or future bug-free operation.
+
+**Ownership and limits:** The development agent supplies the implementation and evidence; the reviewer updates/clears the audit queue *after verification*. Do not pre-emptively delete findings or have the implementing agent self-certify them. The maintainer alone approves v0.9.1 tagging, release, or beginning the Polish and Improve campaign. These notes do not authorise any automatic tag or release. No ongoing monitoring is implied; a fresh review starts when the maintainer asks for it with a revision/evidence to inspect.
+
 ## Confirmed reference facts (at review)
 
 - Commit `a9a6b0f` is one commit after `c052115` and changes **documentation and sample README files only**, not runtime or test sources (based on GitHub commit comparison).
