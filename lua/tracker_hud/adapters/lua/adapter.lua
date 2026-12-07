@@ -662,6 +662,7 @@ M.scope_members = {
                 },
                 binding_mutability =
                     "mutable",
+                binding_identity = "source_position",
             }
         ),
     },

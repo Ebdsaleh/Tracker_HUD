@@ -246,6 +246,32 @@ local function run()
     expect(vim.deep_equal(nb.recorded, ni.recorded), "nested backward parity")
     print("THUD-QA-002 semantic observations=" .. observations .. " mismatches=" .. #failures)
     if #failures > 0 then error("THUD-QA-002 semantic regression: " .. #failures .. " mismatch(es)") end
+    -- Additional controls after the unchanged 12-observation RED oracle.
+    local multi = { "local value, value = 1, 2", "return value" }
+    local mc1, mc2 = columns(multi[1])
+    local mb = open(multi)
+    local mr = check(mb, 2, 7, true, "multiple-name-declaration")
+    local mf, ms = pair(mr.recorded, 1, "1", "2", mc1, mc2, "multiple-name-declaration")
+    reference(mr.recorded, "return_value", "return", 2, "2", ms, "multiple-name-return")
+    local mi = check(mb, 1, mc1, false, "multiple-name-first")
+    inspect_at(mi, 1, mc1, mf, "multiple-name-first")
+    local mj = check(mb, 1, mc2, false, "multiple-name-second")
+    inspect_at(mj, 1, mc2, ms, "multiple-name-second")
+    local self_source = { "local value = 1; local value = value", "return value" }
+    local sb = open(self_source)
+    local sr = check(sb, 2, 7, false, "initializer-prior-binding")
+    local sc1, sc2 = columns(self_source[1])
+    local sf, ss = pair(sr.recorded, 1, "1", "value", sc1, sc2, "initializer-prior-binding")
+    if sf and ss then
+        expect(ss.resolved_symbol and ss.resolved_symbol.member_id == sf.id
+            and ss.resolved_symbol.value_text == "1", "initializer cannot read its own new binding")
+    end
+    reference(sr.recorded, "return_value", "return", 2, "value", ss, "initializer downstream")
+    local returns = pick(sr.recorded, "return_value", "return", 2)
+    expect(#returns == 1 and returns[1].id == "member:::2:return_value:return",
+        "unrelated return identity changed")
+    if #failures > 0 then error("THUD-QA-002 additional controls: " .. #failures .. " mismatch(es)") end
+    print("PASS THUD-QA-002 multiple-name positions, initializer ordering and legacy return identity")
     print("PASS Tracker_HUD THUD-QA-002 Lua same-line binding smoke")
 end
 local ok, err = xpcall(run, debug.traceback)

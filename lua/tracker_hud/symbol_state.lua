@@ -137,12 +137,30 @@ local function member_can_reference_symbol(member)
 end
 
 
+local function positioned_local(member)
+    return member.kind == "local" and member.is_binding == true
+        and member.binding_identity == "source_position"
+end
+
 local function symbol_is_before_or_at(symbol_member, reference_member)
     local symbol_line = symbol_member and symbol_member.line
     local reference_line = reference_member and reference_member.line
 
     if not symbol_line or not reference_line then
         return false
+    end
+
+    -- An opted-in local is available after its declaration completes,
+    -- not while its own initializer (or a sibling RHS) is being read.
+    if positioned_local(symbol_member)
+        and type(symbol_member.source_end_line) == "number"
+        and type(symbol_member.source_end_column) == "number"
+        and type(reference_member.source_start_column) == "number"
+    then
+        local finish_line = symbol_member.source_end_line
+        return finish_line < reference_line
+            or (finish_line == reference_line
+                and symbol_member.source_end_column <= reference_member.source_start_column)
     end
 
     return symbol_line <= reference_line
@@ -158,6 +176,23 @@ local function symbol_is_visible_to_reference(symbol_member, reference_member)
     local reference_scope_end = reference_member.scope_end_line
     local symbol_scope_start = symbol_member.scope_start_line
     local symbol_scope_end = symbol_member.scope_end_line
+
+    -- A missing reference owner (global scope) is not permission to
+    -- read a nested positioned local outside its lexical range.
+    if positioned_local(symbol_member) and symbol_scope_start and symbol_scope_end then
+        local line = reference_member.line
+        local column = reference_member.source_start_column
+        if line < symbol_scope_start or line > symbol_scope_end
+            or (line == symbol_scope_start and type(column) == "number"
+                and type(symbol_member.scope_start_column) == "number"
+                and column < symbol_member.scope_start_column)
+            or (line == symbol_scope_end and type(column) == "number"
+                and type(symbol_member.scope_end_column) == "number"
+                and column >= symbol_member.scope_end_column)
+        then
+            return false
+        end
+    end
 
     if not reference_scope_start or not reference_scope_end then
         return true
@@ -208,9 +243,15 @@ local function find_visible_symbol(symbol_index, reference_member)
         if candidate ~= reference_member
             and symbol_is_visible_to_reference(candidate, reference_member)
         then
-            if not best or (candidate.line or 0) >= (best.line or 0) then
-                best = candidate
+            local prefer = not best or (candidate.line or 0) >= (best.line or 0)
+            if best and candidate.line == best.line
+                and (positioned_local(candidate) or positioned_local(best))
+                and type(candidate.source_start_column) == "number"
+                and type(best.source_start_column) == "number"
+            then
+                prefer = candidate.source_start_column > best.source_start_column
             end
+            if prefer then best = candidate end
         end
     end
 

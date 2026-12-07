@@ -1623,12 +1623,30 @@ local function collect_names_with_values_from_list_nodes(
         local name = ts_utils.get_node_text(name_node, bufnr)
         local metadata = construct_utils.build_value_metadata(value_node, bufnr, adapter)
 
+        -- A single binding retains its existing statement span. For a
+        -- positioned multi-name declaration, use each name's start and the
+        -- shared statement end (the initializer completion boundary).
+        local member_range = source_range
+        if state.member_binding_identity == "source_position"
+            and name_list_node:named_child_count() > 1
+        then
+            local name_range = ts_utils.get_node_range_fields(name_node)
+            if name_range and source_range then
+                member_range = {
+                    start_line = name_range.start_line,
+                    start_column = name_range.start_column,
+                    end_line = source_range.end_line,
+                    end_column = source_range.end_column,
+                }
+            end
+        end
+
         scope_member_model.add(
             members,
             seen,
             name,
             kind,
-            source_range,
+            member_range,
             state,
             metadata
         )
@@ -3254,6 +3272,27 @@ local function find_member_owner_frame_index(
 end
 
 
+-- Positioned locals are distinct declarations. Other binding roles retain
+-- their established shadow-provenance ranking.
+local function positioned_local(member)
+    return member.kind == "local" and member.is_binding == true
+        and member.binding_identity == "source_position"
+end
+
+local function prefer_shadow_candidate(possible, candidate)
+    if not candidate then return true end
+    if positioned_local(possible) and positioned_local(candidate)
+        and type(possible.line) == "number" and type(candidate.line) == "number"
+        and type(possible.source_start_column) == "number"
+        and type(candidate.source_start_column) == "number"
+    then
+        return possible.line > candidate.line
+            or (possible.line == candidate.line
+                and possible.source_start_column > candidate.source_start_column)
+    end
+    return (possible.line or math.huge) < (candidate.line or math.huge)
+end
+
 local function shadow_candidate_for_frame(
     members,
     member,
@@ -3292,17 +3331,7 @@ local function shadow_candidate_for_frame(
                     possible, member.line, member.source_start_column
                 )
             )
-            and (
-                candidate == nil
-                or (
-                    possible.line
-                        or math.huge
-                )
-                    < (
-                        candidate.line
-                        or math.huge
-                    )
-            )
+            and prefer_shadow_candidate(possible, candidate)
         then
             candidate = possible
         end
@@ -4176,6 +4205,19 @@ local function member_matches_view(
             or opts.cursor_line
                 > member.visibility_end_line
         )
+    then
+        return false
+    end
+
+    -- A Current source interval can include a completed nested owner.
+    -- Positioned locals must not be current beyond that owner's lifetime;
+    -- Show All retains the historical records. Other roles are unchanged.
+    if opts.cursor_line and positioned_local(member)
+        and type(member.scope_end_line) == "number"
+        and (opts.cursor_line > member.scope_end_line
+            or (opts.cursor_line == member.scope_end_line
+                and member.scope_end_column == 0
+                and member.scope_end_line > (member.scope_start_line or 0)))
     then
         return false
     end
