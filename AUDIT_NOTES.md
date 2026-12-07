@@ -89,25 +89,6 @@ If validation is performed, preserve complete native Windows/Neovim evidence and
 
 **Do not** create or move any tag, publish an alpha release, update Recorder v1, change runtime files, or begin the Polish and Improve campaign without a **separate explicit maintainer decision**. Keep `v0.9.0` untouched.
 
-### AN-006 — Private handoff history continuity (required before pre-tag decision)
-
-**Where:** The maintainer's **private Tracker HUD handoff history**, not the public GitHub repository. The archive supplied for this review contains dated `Tracker_HUD_PRIVATE_HANDOFF_*.md` records and currently ends with `Tracker_HUD_PRIVATE_HANDOFF_2026-12-07_CH335_NATIVE_GREEN_c052115.md`, which predates the documentation/audit reconciliation.
-
-**Observed gap:** The retained last handoff describes CH335 at `c052115` with the maintainer's alpha decision still pending. It does not record the subsequent documentation reconciliation `a9a6b0f`, the audit queue creation `2b773c0`, the clearance protocol `24d61d9`, the agent's ten-file cleanup `aa912a5`, or the maintainer's decision to **defer alpha** and consider `v0.9.1` as a pre-alpha documentation checkpoint. A later documentation-only audit-queue update must also be distinguished from a native-tested revision.
-
-**Required agent action:** Produce a **new dated private handoff entry** (append to the maintainer's handoff history; do not overwrite historical records) and make it available to the maintainer for inclusion in the private archive. Include:
-
-1. Repository, branch, exact current HEAD and parent/preceding commit chain; identify the native-tested CH335 baseline `c052115` separately from all subsequent docs-only commits.
-2. The ten changed documentation paths and corrections at `aa912a5`; note any later audit-queue-only commit separately. Confirm that no runtime or tests changed in these documentation commits.
-3. The difference between **reported 343/343 Windows/Neovim evidence at CH335** and any checks actually rerun at later revisions; identify unavailable original logs, deferred interactive evidence, accessibility limits, C++/ASM performance questions, and Recorder v1 freeze.
-4. The maintainer's current decision: alpha **deferred**; `v0.9.1` only **proposed**, subject to review and explicit approval. Do not present it as tagged or released without checking the ref at handoff time; preserve `v0.9.0`.
-5. Audit queue state AN-001 through AN-006, items still awaiting independent reviewer clearance, the latest evidence handed back, and exact next action/owner (development agent implements and reports; independent reviewer verifies and clears; maintainer approves any tag/campaign).
-6. The handoff filename/path and confirmation it was appended to the **private** history, plus whether the maintainer's archive/index was refreshed. If the agent cannot access the archive, deliver the complete private Markdown handoff to the maintainer for incorporation and state that archive synchronisation is **pending**; do not claim completion.
-
-**Safety and scope:** **Never commit the private handoff, private raw logs, or the handoff ZIP to GitHub.** Do not silently rewrite earlier handoffs, fabricate new test results, or infer that the latest documentation SHA was natively tested.
-
-**Acceptance:** A dated, revision-exact **private** handoff is delivered and its inclusion in the historical archive is confirmed, or an explicit pending archive-update blocker is reported. This does not itself clear AN-001–AN-005 or authorise tagging.
-
 ## Handoff response format
 
 Reply to the maintainer with: (1) revision and scope; (2) precise corrections/unchanged items; (3) tests or independent evidence actually reviewed; (4) remaining limitations/unverified claims; (5) whether the documentation is suitable for v0.9.1 *consideration*. Provide a normal repository handoff after any pull/commit as required by the project workflow.
