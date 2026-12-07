@@ -1,0 +1,157 @@
+# TrackerHUD — Active Independent Audit Remediation Notes
+
+**Status:** Open — alpha release blocked pending remediation and independent verification  
+**Audit charter:** THUD-IA-2026-12-07-001  
+**Audit date:** 2026-12-07  
+**Repository:** https://github.com/Ebdsaleh/Tracker_HUD  
+**Frozen pre-alpha baseline:** annotated tag v0.9.1, commit 2aa7915916ff23e925b23ed2b6e265feeac7dc32  
+**Next candidate:** unassigned; corrections belong to new commits on the existing development workflow, not the v0.9.1 tag  
+**Scope of this file:** active work only. Preserve the complete historical register in the private audit record.
+
+## Expected state now
+
+- Dot completed a read-only independent architecture/security/QA audit of the exact v0.9.1 revision. Its **recommendation is BLOCK ALPHA**, not an approval to release.
+- **Nine new active findings:** 2 High, 5 Medium, 2 Low; 0 Critical established. The two High findings are **reproduced source-truth defects**. Medium and Low entries include a reproduced API isolation defect, a source-confirmed report-delivery defect, a documentation discrepancy, and explicitly bounded risks or evidence gaps.
+- Dot reports **342/343 independent Linux Neovim registered scripts exited successfully on the first sweep**; the remaining C++ test exceeded the 35-second audit budget and passed on an isolated longer retry. All 343 eventually passed, **not in one uninterrupted run**. Historical **343/343 Windows** evidence belongs to CH335 at **c05211574ca9582a49af7776d690abf044e8749b**, not a new run of the tagged commit or a future fix.
+- Existing automated tests did **not** catch the two new adversarial semantic counterexamples. Regression green alone does not establish alpha readiness.
+- Recorder v1 stays **frozen**. Do not expand language adapters, rearchitect unrelated systems, publish alpha, or move/recreate the existing v0.9.1 tag.
+- Previous **AN-001 through AN-006** were resolved historically in the pre-tag documentation review. They remain in the historical register; do **not** reopen or erase them merely because this queue is new. THUD-QA-005 is a separate, later post-tag wording discrepancy.
+- This audit register is **not** a demand to implement everything immediately. The first authorised discussion/work tranche is checkpoints **1–2**. Later checkpoints are proposed and require maintainer prioritisation.
+
+## Exact next action — development handoff
+
+1. Pull latest main with a clean worktree and record its exact commit. Read this file **before** starting. Do not mutate the v0.9.1 tag.
+2. **Checkpoint 1 / THUD-QA-001:** first add a minimal negative Python fixture proving the wrong output at the tagged behaviour; capture RED (with failure due to the intended assertion, not a broken harness). Then implement the smallest safe fix or a correctly scoped fail-closed suppression, add positive controls, and capture GREEN.
+3. **Checkpoint 2 / THUD-QA-002:** first add a minimal negative same-line Lua declaration fixture, prove RED, then fix positioned declaration identity/visibility without destabilising unrelated roles, and capture GREEN.
+4. Return the exact new SHA, changed files, red-to-green evidence, cumulative Windows native-test output, any relevant profile results and a **private handoff**. Send the revision and evidence to Dot for **independent re-verification**; developer success alone changes finding status at most to **Awaiting verification**, never directly to Resolved.
+5. Do not begin checkpoint 3 or broaden scope without maintainer approval. Follow the preferred **10-checkpoint relay** model, using small reviewable increments/commits where practical and private handoff after each pull/request.
+
+### Stable active findings register (authoritative IDs)
+
+| ID | Priority / severity | Evidence classification at v0.9.1 | Status | Proposed alpha disposition |
+|---|---|---|---|---|
+| THUD-QA-001 | P0 / High | Reproduced: Python Events invents classes/objects inside multiline string data, including Recorder | Open | **Blocker** — fix or disable affected unsupported heuristic |
+| THUD-QA-002 | P0 / High | Reproduced: Lua Scope Members collapses a later same-line local binding/value | Open | **Blocker** — preserve distinct declarations |
+| THUD-ARCH-001 | P1 / Medium | Reproduced at off-focus API boundary; ordinary interactive impact unverified | Open | Fix/verify source ownership |
+| THUD-SEC-001 | P1 / Medium | Credible resource/availability risk; actual hang or exploit **not demonstrated** | Open | Bound or explicitly restrict supported input envelope |
+| THUD-SEC-002 | P1 / Medium | Verified dependency/provenance assurance gap; no compromise demonstrated | Open | Known-good install/ABI/parser provenance and diagnostics |
+| THUD-QA-003 | P1 / Medium | Source-confirmed runner defect; Windows failure path **not yet reproduced** | Open | Report publication failures must not appear green |
+| THUD-QA-004 | P1 / Medium | Acknowledged physical accessibility/interaction evidence gap; headless tests passed | Open | Physical acceptance or explicit disclosed/approved residual scope |
+| THUD-SEC-003 | P2 / Low | Known Recorder export trust-boundary limitation; hostile paths untested | Open | Document boundary and validate bounded Windows controls |
+| THUD-QA-005 | P2 / Low | Verified post-tag documentation discrepancy | Open | Correct later candidate wording; retain tag unchanged |
+
+Status vocabulary: **Open · Acknowledged · Planned · In remediation · Awaiting verification · Resolved · Deferred**. Only independent review justifies Resolved. Keep changes and dates in the private cumulative register (TrackerHUD_Audit_Register_v0.9.1.md); leave closed items out of this active queue without deleting their history.
+
+## Ten-checkpoint work packet and acceptance criteria
+
+### 1 — P0 / THUD-QA-001 — Python multiline-string phantom Events
+
+**Contract:** Python Events and any Recorder projection must describe supported syntax in the *owning source*, never source-looking text inside string literals. Stable source IDs and location must be truthful.
+
+**Minimal negative:**
+
+    note = """
+    class Phantom:
+        def __init__(self):
+            self.secret = 73
+    fake = Phantom()
+    """
+    sentinel = 1
+
+Expected: no Phantom class event and no fake object event at any cursor location; real class/constructor statements in a separate **positive control** still appear at correct positions. Dot observed fake class at line 2 and object at line 5 (visible by line 7). Its report demonstrated context and Recorder reproduction; the current implementation scans trimmed text rather than syntax nodes.
+
+**Evidence:** lua/tracker_hud/adapters/python/object_models.lua lines 319–373 (class scanning), 494–549 (object scanning), 717–750 (current-buffer read and publishing); lua/tracker_hud/events.lua lines 335–348. [Tagged class scanner](https://github.com/Ebdsaleh/Tracker_HUD/blob/2aa7915916ff23e925b23ed2b6e265feeac7dc32/lua/tracker_hud/adapters/python/object_models.lua#L319-L373).
+
+**Acceptance:** red negative first; fix or fail-closed suppress affected inference, then assert exact absence in Events and Recorder for multiline data, docstring/comment/unsupported cases, changed delimiters, edit/undo and backward movement; assert real declarations survive with correct IDs and lines. Check adjacent Python object/property scanners for the same lexical boundary. No source text execution.
+
+### 2 — P0 / THUD-QA-002 — Lua distinct same-line local bindings
+
+**Minimal negative:**
+
+    local value = 1; local value = 2
+    return value
+
+Expected: Show All retains **two distinct declaration identities with source positions**; later binding is selected at the subsequent use and reports value **2** rather than earlier **1**, within documented static source semantics.
+
+Dot observed a single member identity (member:::1:local:value) representing the earlier declaration. The shared model already supports positioned binding identity, but the Lua declaration rule does not opt in; the legacy deduplication key omits the source column.
+
+**Evidence:** lua/tracker_hud/scope_member_model.lua lines 258–305 (identity), 413–463 (dedup); lua/tracker_hud/adapters/lua/adapter.lua lines 641–720 (declaration specification). [Tagged deduplication](https://github.com/Ebdsaleh/Tracker_HUD/blob/2aa7915916ff23e925b23ed2b6e265feeac7dc32/lua/tracker_hud/scope_member_model.lua#L413-L463).
+
+**Acceptance:** red negative first; positioned identities preserve distinct bindings and ordered visibility without changing nonbinding roles; same-row adjacent different-name declarations and whitespace/reformat cases; nested/shadowed and backward-cursor controls; Show All, Current, Inspect and Recorder IDs agree; full cumulative regression green.
+
+### 3 — P1 / THUD-ARCH-001 — Python Events source-owner isolation
+
+**Observed at API boundary:** request context for Python buffer A while buffer B is current, with matching line positions and different class/object names. Events for A incorrectly report B's class and instance. This **does not establish** the same failure in normal focused UI interactions.
+
+**Evidence:** lua/tracker_hud/context.lua lines 1272–1279; lua/tracker_hud/events.lua lines 217–248; lua/tracker_hud/adapters/python/object_models.lua lines 717–750 (nvim_get_current_buf); lua/tracker_hud/analysis_cache.lua lines 194–263 (temporary API substitution).
+
+**Acceptance:** explicitly bind reader/buffer/revision/cursor to requested source, or reject off-focus requests truthfully. Validate A/B on equal positions, current and off-focus switching, split, wipeout/reopen, error recovery, and no source/cursor movement. Do not assume the entire UI is affected without reproduction. May coordinate with checkpoint 1 **only if independently reviewable**.
+
+### 4 — P1 / THUD-SEC-001 — Bounded automatic analysis / graceful degradation
+
+**Classification:** availability risk, **not a demonstrated exploit or freeze**. Automatic parser and recursive node snapshotting lack an end-to-end work budget; Recorder output caps do not bound work done *before* capture.
+
+**Evidence:** lua/tracker_hud/init.lua lines 857–866; lua/tracker_hud/context.lua lines 1371–1408, 1481–1487; lua/tracker_hud/source_node_snapshot.lua lines 46–117; lua/tracker_hud/analysis_cache.lua lines 125–190.
+
+**Acceptance:** define an alpha-supported file/AST/input envelope and bounded admission/degradation behaviour; test synthetic size/depth and repeated edit/revert with wall time, RSS, cold/warm controls and recovery to a small valid file. A degraded/unavailable result must not leave stale **known** values visible as current. Avoid universal performance guarantees or an unrelated full parser redesign.
+
+### 5 — P1 / THUD-SEC-002 — Reproducible trusted parser/adapter installation
+
+**Classification:** assurance/supply-chain gap, **not proof of malicious plugin execution**. The loader executes trusted runtimepath adapter Lua before checking its contract; parser-manager versions may drift.
+
+**Evidence:** lua/tracker_hud/adapters/loader.lua lines 81–107; README install requirements/example near lines 269–306.
+
+**Acceptance:** record one known-good Neovim, LuaJIT, parser-manager and all five grammar revisions/ABIs/origins/hashes where available; verify clean trusted-profile installation and missing/incompatible parser diagnostics; inspect bundled redistribution/licensing obligations if anything is packaged. Do not claim arbitrary project source can inject a runtimepath module.
+
+### 6 — P1 / THUD-QA-003 — Windows profile report publication must gate GREEN
+
+**Classification:** source-confirmed; **failed Desktop copy was not run on Windows in this audit**. tracker_profile.bat captures Neovim's exit code but ignores copy's exit code, removes the temporary file and may print GREEN even if the report failed to publish.
+
+**Evidence:** tracker_profile.bat lines 33–54. [Tagged runner](https://github.com/Ebdsaleh/Tracker_HUD/blob/2aa7915916ff23e925b23ed2b6e265feeac7dc32/tracker_profile.bat#L33-L54).
+
+**Acceptance:** normal trusted Windows run writes a fresh stamped report and exits green. Force destination-copy failure in disposable environment: nonzero/red, recoverable temporary report retained, exact path and stage reported, no previous output masquerades as new evidence. Pair report identity with exact repository SHA/environment where feasible. Preserve developer-command-prompt compatibility.
+
+### 7 — P1 / THUD-QA-004 — Physical Inspect/accessible presentation acceptance
+
+**Classification:** unresolved evidence gate, **not proven UI defect**. Headless assertions do not demonstrate physical display contrast, keyboard/mouse operation or real terminal latency. Prior width samples were not the full requested matrix.
+
+**Evidence:** docs/visual_language.md; docs/alpha_candidate.md; live_section_presentation_smoke.lua and presentation_modes_smoke.lua.
+
+**Acceptance:** on real supported terminal/Windows Neovim, record actual 40/52/80/120 widths where feasible, keyboard navigation and mouse/double-click, focus preservation after edit/switch/close/reopen, plain labels/contrast and representative rich/tagged/markers/auto + standard/learning/diagram combinations. Keep same source facts/IDs across presentation changes. Document skipped combinations and obtain an explicit maintainer decision for acceptable residual gaps.
+
+### 8 — P2 / THUD-SEC-003 — Recorder v1 trusted-directory limits
+
+**Classification:** previously acknowledged boundary; **no arbitrary write, automatic upload or hostile filesystem exploit demonstrated**. Exports are opt-in local files, exclusive-create with limitations concerning chosen directory, Windows ACL, symlinks/reparse races, partial writes and sensitive fact content.
+
+**Evidence:** docs/analysis_recorder_v1.md lines 95–108; lua/tracker_hud/analysis_file.lua lines 7–59.
+
+**Acceptance:** retain frozen Recorder schema/commands; in a disposable trusted Windows path verify no-overwrite sentinel, malformed/overbudget and cancellation paths, cleanup error messaging and non-atomic limitations. Document that exported snapshots may include identifiers and source snippets and should be reviewed before sharing. Do not claim hostile-directory confinement or crash-atomicity.
+
+### 9 — P2 / THUD-QA-005 — Post-tag wording and baseline truth
+
+**Classification:** verified documentation discrepancy. docs/alpha_candidate.md says the v0.9.1 tag has not yet been created, which was historically true before publication but is stale when read as a current statement.
+
+**Evidence:** docs/alpha_candidate.md line 3; README.md version status; annotated tag v0.9.1.
+
+**Acceptance:** on a **later approved working revision**, date the old statement as historical and distinguish the existing frozen pre-alpha tag, the CH335 tested SHA, later documentation-only commits and not-yet-authorised alpha. Do not rewrite history or retarget v0.9.1. Related prior AN-001 remains historically resolved.
+
+### 10 — P1 / Final candidate gate — independent sign-off, not automatic release
+
+**Only after checkpoints above have been triaged or resolved:**
+
+- Exact new candidate SHA, clean source worktree, installed plugin/tree and parser/grammar provenance agree.
+- Original **ERIDU Windows** cumulative native outputs and hashes supplied; tests and any failures/retries disclosed, plus fresh negative semantic fixtures and expected/actual controls for each fixed issue.
+- Matched repeated diagnostic/profile evidence on the **candidate** with source/environment and p50/p95/p99 sample counts, plus relevant cold/warm/jump/edit/revert and resource observations; keep prior C++/ASM tail variability as a qualified performance investigation, not a made-up regression.
+- Physical usability, Recorder trust boundary, documented compatibility and actual features match evidence; all High blockers **independently verified Resolved**, Medium issues explicitly resolved/deferred with maintainer risk decisions.
+- Dot independently updates private register and provides alpha assessment against the **new** SHA; maintainer explicitly decides whether to create a new alpha candidate/release tag. **Do not auto-tag, merge, release or move v0.9.1.**
+
+## Evidence, provenance, and audit separation
+
+- Private report: TrackerHUD_Independent_Audit_v0.9.1_2026-12-07.md — detailed technical findings, source references, reproductions, test/coverage boundaries and evidence manifest.
+- Private cumulative register: TrackerHUD_Audit_Register_v0.9.1.md — persistent THUD IDs and prior AN-001–006 history. This file is not the historical ledger.
+- Private active/remediation reference: TrackerHUD_Alpha_Remediation_Queue_v0.9.1.md — original ten-checkpoint independent audit recommendation.
+- Frozen charter: TrackerHUD_DOT_Comprehensive_Independent_Audit_Brief_v0.9.1.md — preserve commissioning criteria separately from later revisions.
+- A developer implementation is not independent verification. When a checkpoint is coded and self-tested, label it **Awaiting verification** until Dot checks the precise new SHA and evidence. An outcome that cannot be reproduced is **Not evaluated**, not quietly marked passed.
+- **Private handoff after every pull/request:** record **Expected state now**, completed checkpoint/commit(s), exact build/parser/runtime identifiers, original artefact names/hashes, validation and failures, **Exact next action**. Do not place private handoff archives or raw personal logs in the repository.
+
+**Scope boundary:** This file is a documentation-only transfer of Dot's v0.9.1 findings and recommended remediation. It is **not** a new test run, an implemented correction, a release gate waiver, or a request for Rust/new adapters/Recorder feature expansion.
