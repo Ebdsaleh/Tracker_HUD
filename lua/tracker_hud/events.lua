@@ -11,7 +11,6 @@
 --   - memory fence / serialization instruction
 --   - future runtime/API calls such as malloc/free/Instantiate/SpawnActor
 
-local analysis_cache = require("tracker_hud.analysis_cache")
 local event_model = require("tracker_hud.event_model")
 
 local M = {}
@@ -214,7 +213,7 @@ local function get_context_cursor_line(context)
 end
 
 
-local function collect_python_event_module(events, seen, context, module_name)
+local function collect_python_event_module(events, seen, context, module_name, lines)
     if not context_is_python(context) then
         return
     end
@@ -229,15 +228,7 @@ local function collect_python_event_module(events, seen, context, module_name)
         return
     end
 
-    -- Python model collectors are intentionally given only the visible prefix
-    -- of the current file. This mirrors the ASM discovery rule: a fact can be
-    -- inferred only when the cursor is on or past the source that introduces it.
-    local collected_ok, model_events = analysis_cache.with_visible_prefix_get_lines(
-        context,
-        function()
-            return module.collect_events(context)
-        end
-    )
+    local collected_ok, model_events = pcall(module.collect_events, context, lines)
 
     if not collected_ok or type(model_events) ~= "table" then
         return
@@ -249,33 +240,37 @@ local function collect_python_event_module(events, seen, context, module_name)
 end
 
 
-local function collect_python_object_model_events(events, seen, context)
+local function collect_python_object_model_events(events, seen, context, bufnr, root)
+    if not context_is_python(context) then return end
+    local lines = require("tracker_hud.adapters.python.model_source").visible_lines(context, bufnr, root)
+    if not lines then return end
+
     collect_python_event_module(
         events,
         seen,
         context,
-        "tracker_hud.adapters.python.object_models"
+        "tracker_hud.adapters.python.object_models", lines
     )
 
     collect_python_event_module(
         events,
         seen,
         context,
-        "tracker_hud.adapters.python.object_model_extras"
+        "tracker_hud.adapters.python.object_model_extras", lines
     )
 
     collect_python_event_module(
         events,
         seen,
         context,
-        "tracker_hud.adapters.python.object_model_properties"
+        "tracker_hud.adapters.python.object_model_properties", lines
     )
 
     collect_python_event_module(
         events,
         seen,
         context,
-        "tracker_hud.adapters.python.object_model_collections"
+        "tracker_hud.adapters.python.object_model_collections", lines
     )
 end
 
@@ -332,7 +327,7 @@ local function filter_events_visible_at_cursor(events, context)
 end
 
 
-function M.collect(context)
+function M.collect(context, bufnr, root)
     local events = {}
     local seen = {}
 
@@ -343,7 +338,7 @@ function M.collect(context)
     collect_boundary_events(events, seen, context)
     collect_instruction_events(events, seen, context)
     collect_c_cpp_memory_events(events, seen, context)
-    collect_python_object_model_events(events, seen, context)
+    collect_python_object_model_events(events, seen, context, bufnr, root)
 
     events = filter_events_visible_at_cursor(events, context)
 

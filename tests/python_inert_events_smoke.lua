@@ -63,11 +63,12 @@ local function run()
         vim.wo[win].scrolloff = 0
         return buf
     end
-    local function check(buf, line, label)
+    local function check(buf, line, label, parser_error)
         api.nvim_set_current_win(win)
         api.nvim_win_set_cursor(win, { line, 0 })
         local parser = assert(vim.treesitter.get_parser(buf, "python"), "Python parser unavailable")
-        assert(not assert(parser:parse()[1]):root():has_error(), "fixture parser error: " .. label)
+        assert(assert(parser:parse()[1]):root():has_error() == (parser_error == true),
+            "unexpected fixture parser state: " .. label)
         api.nvim_exec_autocmds("CursorMoved", { group = "CodeBlockHUD", buffer = buf, modeline = false })
         local ctx = assert(state.source_context, "missing live publication")
         assert(not ctx.unavailable and state.source_bufnr == buf and state.source_winid == win
@@ -226,6 +227,31 @@ local function run()
     if #problems > 0 then
         error("THUD-QA-001 semantic regression: " .. #problems .. " mismatch(es)")
     end
+    -- Additional syntax-boundary controls. The preceding 23 observations
+    -- and assertions are the unchanged RED oracle.
+    local extra = open({
+        "class Real:", "    def __init__(self):", '        self.name = "kept"',
+        '        """', 'self.name = "inert_field"', '        """',
+        "thing = Real()", "consume(", "    fake = Real()", ")",
+        'thing.name == "inert_comparison"', "sentinel = 1",
+    })
+    local result = check(extra, 12, "unsupported-continuation")
+    exact(result, "event:python:data_model:class:Real", 1, "unsupported-continuation")
+    exact(result, "event:python:object:thing", 7, "unsupported-continuation")
+    local json = vim.json.encode(result.live)
+    expect(#result.live == 2 and json:find("kept", 1, true)
+        and not json:find("inert_", 1, true),
+        "unsupported-continuation: unsupported source promoted or legitimate literal lost")
+    local broken = open({ 'note = """', 'class Phantom:', '    pass', 'fake = Phantom()' })
+    absent(check(broken, 4, "unterminated-string", true), "unterminated-string")
+    api.nvim_buf_set_lines(broken, 0, -1, false,
+        { "class Real:", "    pass", "thing = Real()" })
+    local recovered = check(broken, 3, "parse-recovery")
+    exact(recovered, "event:python:data_model:class:Real", 1, "parse-recovery")
+    exact(recovered, "event:python:object:thing", 3, "parse-recovery")
+    expect(#recovered.live == 2, "parse-recovery: unexpected model facts")
+    assert(#problems == 0, "THUD-QA-001 additional syntax-boundary mismatches: " .. #problems)
+    print("PASS THUD-QA-001 continuation, comparison, unterminated string and parse recovery controls")
     print("PASS Tracker_HUD THUD-QA-001 Python inert Events smoke")
 end
 local ok, err = xpcall(run, debug.traceback)

@@ -714,7 +714,7 @@ local function object_event(object, cursor_line)
 end
 
 
-function M.collect_events(context)
+function M.collect_events(context, lines)
     local events = {}
 
     if type(context) ~= "table"
@@ -724,17 +724,10 @@ function M.collect_events(context)
         return events
     end
 
-    local ok_buf, bufnr = pcall(vim.api.nvim_get_current_buf)
-
-    if not ok_buf or not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then
-        return events
-    end
-
-    if vim.bo[bufnr].filetype ~= "python" then
-        return events
-    end
-
-    local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+    -- Shared Events passes a prepared syntax-backed prefix. Direct callers
+    -- use the same gate, never the old raw-line recognizer input.
+    lines = lines or require("tracker_hud.adapters.python.model_source").visible_lines(context)
+    if not lines then return events end
     local cursor_line = context.cursor and tonumber(context.cursor.line) or #lines
     local classes = scan_classes(lines)
     local objects = scan_objects(lines, classes, cursor_line)

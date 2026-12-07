@@ -1276,7 +1276,7 @@ local function attach_context_sections(
         )
 
     context.events =
-        events.collect(context)
+        events.collect(context, bufnr, root_node)
 
     profile_end(
         profile_token,
