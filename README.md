@@ -2,7 +2,7 @@
 
 By [@Ebdsaleh](https://github.com/Ebdsaleh)
 
-**Development milestone:** `v0.9.0` (published pre-alpha baseline); proposed `v0.9.1` documentation reconciliation  
+**Development milestone:** `v0.9.1` — pre-alpha stabilisation checkpoint (Git tag identifies the published milestone)  
 **Native-tested baseline:** [c052115](https://github.com/Ebdsaleh/Tracker_HUD/commit/c05211574ca9582a49af7776d690abf044e8749b) — CH335, 343/343 tests (Windows/Neovim)  
 **Evidence boundary:** CH334 ran at [fc8b75d](https://github.com/Ebdsaleh/Tracker_HUD/commit/fc8b75d031f666a7fb56ca246118c8591f368011); CH335 ran at its documentation-only successor. [a9a6b0f](https://github.com/Ebdsaleh/Tracker_HUD/commit/a9a6b0f8aa58f20a641ef25f63025e63ed73f0c7) and subsequent documentation-only audit corrections are not new native test runs.  
 **Visual-language specification:** [v0.4, updated implementation notes](docs/visual_language.md)
@@ -37,7 +37,7 @@ Tracker_HUD remains experimental and pre-alpha. Scheduled stabilisation testing 
 
 **Validation:** CH335 passed 343/343 unique tests on Windows/Neovim, an independent reliability frontier, an 840-refresh diagnostic workload across five adapters and the ordinary nine-refresh ASM profile. The CH334 handoff reports two matched 840-refresh diagnostic runs on the same production code; the original independent log was checked directly, while the original cumulative/profile logs were unavailable for this audit. The CH335 cumulative suite itself includes 30 integrated Recorder cases (174 paired samples). The CH326 handoff reported physical Ctrl+C cancellation in a separate configured Windows C fixture; the original interactive capture files are not independently verified in this documentation audit. Headless panel evidence and timings do not certify all interactive behaviours, physical accessibility or every language construct. See the [candidate assessment](docs/alpha_candidate.md) for the measured scope, limitations and deferred alpha gate.
 
-**Current direction:** keep Recorder v1 frozen, reconcile documentation for the proposed v0.9.1 pre-alpha checkpoint, then scope a separate polish and improve campaign. See the [approved stabilisation plan](docs/alpha_stabilisation.md), [recorder contract](docs/analysis_recorder_v1.md), [semantic facts](docs/semantic_fact_contract.md) and [visual language](docs/visual_language.md).
+**Current direction:** preserve the v0.9.1 pre-alpha checkpoint and keep Recorder v1 frozen. The next polish and improve campaign requires separate scope approval. See the [approved stabilisation plan](docs/alpha_stabilisation.md), [recorder contract](docs/analysis_recorder_v1.md), [semantic facts](docs/semantic_fact_contract.md) and [visual language](docs/visual_language.md).
 
 ---
 
@@ -176,7 +176,7 @@ The project deliberately favors:
 
 ## Features
 
-This section describes the retained core feature foundation. The current adapter capability table and v0.9.0 additions above supersede older scope descriptions.
+This section describes the retained core feature foundation. The current adapter capability table and milestone additions above supersede older scope descriptions.
 
 ### Core HUD
 
@@ -1863,11 +1863,11 @@ Install the Tree-sitter parsers appropriate for the files you want to inspect. T
 
 ## Roadmap
 
-The CH327–335 [stabilisation campaign](docs/alpha_stabilisation.md) has reached its scheduled automated endpoint. Alpha approval and unverified interactive evidence remain deferred. The proposed v0.9.1 is a pre-alpha checkpoint, followed by a separately scoped polish and improve campaign. Recorder v1 remains frozen. Prioritise semantic truth, regression prevention, presentation, accessibility and measured performance. New adapters, major architecture changes, advisory LSP and Recorder extensions require separate approval.
+The CH327–335 [stabilisation campaign](docs/alpha_stabilisation.md) has reached its scheduled automated endpoint. Alpha approval and unverified interactive evidence remain deferred. The v0.9.1 milestone records the pre-alpha checkpoint. The subsequent polish and improve campaign requires separate maintainer approval. Recorder v1 remains frozen. Prioritise semantic truth, regression prevention, presentation, accessibility and measured performance. New adapters, major architecture changes, advisory LSP and Recorder extensions require separate approval.
 
 ## Current source structure
 
-The historical v0.8.0 source-tree outline below is retained for orientation, not an exhaustive v0.9.0 inventory. Current source files and adapter contracts are authoritative:
+The historical v0.8.0 source-tree outline below is retained for orientation, not an exhaustive v0.9.1 inventory. Current source files and adapter contracts are authoritative:
 
 ```text
 lua/tracker_hud/
@@ -2108,9 +2108,9 @@ This means semantic meaning should not be duplicated separately in Registers, St
 
 ## Version notes
 
-### Proposed `v0.9.1` (not yet tagged)
+### `v0.9.1` — pre-alpha stabilisation checkpoint
 
-Pre-alpha stabilisation checkpoint: CH327–335 automated evidence, 343/343 native tests, failure recovery, semantic and presentation corrections, accessibility fixtures and repeated performance observations. Documentation-only reconciliation follows the final native-tested tree. Alpha approval remains deferred; Recorder v1 is unchanged.
+CH327–335 scheduled automated verification, including failure recovery, Lua/Python/C/C++/ASM semantic corrections, lifecycle and presentation checks, bounded accessibility fixtures and repeated performance observations. The last native run passed 343/343 tests at `c052115` on Windows/Neovim; subsequent documentation-only reconciliation and independent documentation review do not constitute a new native run. The independent documentation audit queue was cleared at [1e83ff9](https://github.com/Ebdsaleh/Tracker_HUD/commit/1e83ff98a2f6f6da156298df11fe1ab825735bfb). This milestone is not an alpha release or universal accessibility/performance certification. Alpha approval and broader interactive evidence remain deferred; Recorder v1 is unchanged. The Git tag, not this README alone, identifies the published milestone.
 
 ### `v0.9.0`
 
