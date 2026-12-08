@@ -48,7 +48,8 @@ if errorlevel 1 goto :publication_fail
 rem Stage in the destination directory. A failed copy must not overwrite
 rem a prior report, and a directory is never accepted as the final file.
 set "PROFILE_FAILURE_STAGE=destination validation"
-if exist "%TRACKER_HUD_PROFILE_RESULTS%\NUL" goto :publication_fail
+rem Use a directory-only path rather than the legacy NUL device probe.
+if exist "%TRACKER_HUD_PROFILE_RESULTS%\." goto :publication_fail
 if exist "%TRACKER_HUD_PROFILE_STAGE%" goto :publication_fail
 set "PROFILE_FAILURE_STAGE=destination copy"
 copy /b /y "%TRACKER_HUD_PROFILE_TEMP%" "%TRACKER_HUD_PROFILE_STAGE%" >nul
@@ -56,6 +57,8 @@ if errorlevel 1 goto :publication_fail
 set "PROFILE_FAILURE_STAGE=staged byte verification"
 fc /b "%TRACKER_HUD_PROFILE_TEMP%" "%TRACKER_HUD_PROFILE_STAGE%" >nul
 if errorlevel 1 goto :publication_fail
+set "PROFILE_FAILURE_STAGE=destination validation"
+if exist "%TRACKER_HUD_PROFILE_RESULTS%\." goto :publication_fail
 set "PROFILE_FAILURE_STAGE=destination publication"
 move /y "%TRACKER_HUD_PROFILE_STAGE%" "%TRACKER_HUD_PROFILE_RESULTS%" >nul
 if errorlevel 1 goto :publication_fail
