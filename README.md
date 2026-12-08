@@ -292,6 +292,8 @@ If a parser exists but Tracker_HUD has no adapter for that filetype, the panel c
 
 ## Installation
 
+For the audited alpha validation profile, see [trusted dependency and parser provenance](docs/trusted_profile.md). The example below remains a general installation example, not a pinned evidence profile.
+
 ### lazy.nvim
 
 ```lua

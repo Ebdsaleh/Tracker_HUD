@@ -171,6 +171,20 @@ function M.inspect(bufnr)
         result.parser_error =
             parser_err
 
+        if not parser_ok then
+            local message = tostring(parser_err or ""):lower()
+            if message:find("abi", 1, true)
+                or (message:find("incompatible", 1, true)
+                    and message:find("version", 1, true)) then
+                result.parser_error_kind = "incompatible_abi"
+            elseif message:find("no parser", 1, true) or message:find("not found", 1, true)
+                or message:find("unavailable", 1, true) then
+                result.parser_error_kind = "missing_parser"
+            else
+                result.parser_error_kind = "parser_load_failed"
+            end
+        end
+
         if parser_ok then
             local root_ok,
                 root_type,
@@ -318,6 +332,9 @@ function M.lines(result)
             or "[NOT READY] fix the first missing/invalid item above",
     }
 
+    if result.parser_error_kind then
+        table.insert(lines, #lines, "Parser diagnostic: " .. result.parser_error_kind)
+    end
     return lines
 end
 
