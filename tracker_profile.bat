@@ -48,8 +48,8 @@ if errorlevel 1 goto :publication_fail
 rem Stage in the destination directory. A failed copy must not overwrite
 rem a prior report, and a directory is never accepted as the final file.
 set "PROFILE_FAILURE_STAGE=destination validation"
-rem Use a directory-only path rather than the legacy NUL device probe.
-if exist "%TRACKER_HUD_PROFILE_RESULTS%\." goto :publication_fail
+call :validate_profile_destination
+if errorlevel 1 goto :publication_fail
 if exist "%TRACKER_HUD_PROFILE_STAGE%" goto :publication_fail
 set "PROFILE_FAILURE_STAGE=destination copy"
 copy /b /y "%TRACKER_HUD_PROFILE_TEMP%" "%TRACKER_HUD_PROFILE_STAGE%" >nul
@@ -58,7 +58,8 @@ set "PROFILE_FAILURE_STAGE=staged byte verification"
 fc /b "%TRACKER_HUD_PROFILE_TEMP%" "%TRACKER_HUD_PROFILE_STAGE%" >nul
 if errorlevel 1 goto :publication_fail
 set "PROFILE_FAILURE_STAGE=destination validation"
-if exist "%TRACKER_HUD_PROFILE_RESULTS%\." goto :publication_fail
+call :validate_profile_destination
+if errorlevel 1 goto :publication_fail
 set "PROFILE_FAILURE_STAGE=destination publication"
 move /y "%TRACKER_HUD_PROFILE_STAGE%" "%TRACKER_HUD_PROFILE_RESULTS%" >nul
 if errorlevel 1 goto :publication_fail
@@ -85,3 +86,14 @@ echo Recoverable report: "%TRACKER_HUD_PROFILE_TEMP%"
 if exist "%TRACKER_HUD_PROFILE_STAGE%" echo Staged report: "%TRACKER_HUD_PROFILE_STAGE%"
 popd
 exit /b 1
+
+:validate_profile_destination
+rem Inspect actual attributes, not synthetic directory paths that cmd may normalize.
+set "PROFILE_DEST_ATTRIBUTES="
+for %%I in ("%TRACKER_HUD_PROFILE_RESULTS%") do set "PROFILE_DEST_ATTRIBUTES=%%~aI"
+echo [Tracker_HUD] Destination attributes: "%PROFILE_DEST_ATTRIBUTES%"
+rem An existing regular file has a leading dash; directories have a leading d.
+rem If an existing path cannot be classified, reject it rather than risk MOVE.
+if defined PROFILE_DEST_ATTRIBUTES if not "%PROFILE_DEST_ATTRIBUTES:~0,1%"=="-" exit /b 1
+if not defined PROFILE_DEST_ATTRIBUTES if exist "%TRACKER_HUD_PROFILE_RESULTS%" exit /b 1
+exit /b 0
