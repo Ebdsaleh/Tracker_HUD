@@ -1,5 +1,6 @@
 @echo off
-setlocal EnableExtensions
+setlocal EnableExtensions DisableDelayedExpansion
+set "ERRORLEVEL="
 
 rem Tracker_HUD full ERIDU maintenance gate.
 rem Intended for the Visual Studio 2022 Native Tools Command Prompt.
@@ -30,13 +31,15 @@ echo.
 echo [Tracker_HUD] 1/3 Git fast-forward pull
 echo ----------------------------------------
 git pull --ff-only
-if errorlevel 1 goto :git_fail
+set "TRACKER_HUD_EXIT=%errorlevel%"
+if not "%TRACKER_HUD_EXIT%"=="0" goto :git_fail
 
 echo.
 echo [Tracker_HUD] 2/3 Neovim Lazy sync
 echo -----------------------------------
 nvim --headless -c "Lazy! sync" -c "qa!"
-if errorlevel 1 goto :lazy_fail
+set "TRACKER_HUD_EXIT=%errorlevel%"
+if not "%TRACKER_HUD_EXIT%"=="0" goto :lazy_fail
 
 echo.
 echo [Tracker_HUD] 3/3 Cumulative tests
@@ -45,7 +48,8 @@ echo %TRACKER_HUD_ORANGE%Running tests silently...%TRACKER_HUD_RESET%
 echo %TRACKER_HUD_ORANGE%Results: %USERPROFILE%\Desktop\trackerHUD_test_results.txt%TRACKER_HUD_RESET%
 
 call tests\run_tests.bat >nul 2>&1
-if errorlevel 1 goto :test_fail
+set "TRACKER_HUD_EXIT=%errorlevel%"
+if not "%TRACKER_HUD_EXIT%"=="0" goto :test_fail
 
 echo.
 echo %TRACKER_HUD_GREEN%[GREEN] Tracker_HUD full gate passed.%TRACKER_HUD_RESET%
@@ -55,21 +59,18 @@ popd
 exit /b 0
 
 :git_fail
-set "TRACKER_HUD_EXIT=%errorlevel%"
 echo.
 echo [RED] git pull --ff-only failed.
 popd
 exit /b %TRACKER_HUD_EXIT%
 
 :lazy_fail
-set "TRACKER_HUD_EXIT=%errorlevel%"
 echo.
 echo [RED] Neovim Lazy sync failed.
 popd
 exit /b %TRACKER_HUD_EXIT%
 
 :test_fail
-set "TRACKER_HUD_EXIT=%errorlevel%"
 echo.
 echo [RED] Tracker_HUD cumulative tests failed.
 echo Inspect: %USERPROFILE%\Desktop\trackerHUD_test_results.txt

@@ -10,6 +10,21 @@ local function run()
     dofile("tests/test_runtime.lua")
         .use_working_tree()
 
+    -- Report identity precedes measurements, and is written into the same
+    -- captured transcript. This is provenance, not a signed attestation.
+    local sha = vim.system({"git", "rev-parse", "HEAD"}, {text=true}):wait(30000)
+    local status = vim.system({"git", "status", "--porcelain=v1"}, {text=true}):wait(30000)
+    assert(sha.code == 0 and status.code == 0, "profile repository identity unavailable")
+    local revision = vim.trim(sha.stdout or "")
+    assert(#revision == 40 and revision:match("^%x+$"), "invalid profile revision")
+    print("[Tracker_HUD] Profile identity: " .. vim.json.encode({
+        revision=revision, utc=os.date("!%Y-%m-%dT%H:%M:%SZ"),
+        worktree_clean=vim.trim(status.stdout or "")=="",
+        nvim=vim.version(), luajit=jit and jit.version or "unavailable",
+        os=(vim.uv or vim.loop).os_uname(), executable=vim.v.progpath,
+        asm_parser_candidates=vim.api.nvim_get_runtime_file("parser/asm.*",true),
+    }))
+
     package.loaded[
         "tracker_hud.analysis_profile"
     ] = nil

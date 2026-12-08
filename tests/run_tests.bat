@@ -1,5 +1,6 @@
 @echo off
-setlocal EnableExtensions
+setlocal EnableExtensions DisableDelayedExpansion
+set "ERRORLEVEL="
 
 rem Tracker_HUD cumulative ERIDU test runner.
 rem Run from anywhere; the script changes to the repository root.
@@ -34,8 +35,8 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [Tracker_HUD] Running 348 tests...
->> "%TRACKER_HUD_RESULTS%" echo [Tracker_HUD] Running 348 tests...
+echo [Tracker_HUD] Running 349 tests...
+>> "%TRACKER_HUD_RESULTS%" echo [Tracker_HUD] Running 349 tests...
 >> "%TRACKER_HUD_RESULTS%" echo.
 
 call :run_none "tests/architecture_registry_smoke.lua"
@@ -734,9 +735,11 @@ call :run_none "tests/analysis_envelope_smoke.lua"
 if errorlevel 1 goto :fail
 call :run_none "tests/dependency_provenance_smoke.lua"
 if errorlevel 1 goto :fail
+call :run_none "tests/windows_profile_publication_smoke.lua"
+if errorlevel 1 goto :fail
 
-echo [GREEN] Tracker_HUD test suite passed: 348/348
->> "%TRACKER_HUD_RESULTS%" echo [GREEN] Tracker_HUD test suite passed: 348/348
+echo [GREEN] Tracker_HUD test suite passed: 349/349
+>> "%TRACKER_HUD_RESULTS%" echo [GREEN] Tracker_HUD test suite passed: 349/349
 echo.
 echo [Tracker_HUD] Results saved to:
 echo   %TRACKER_HUD_RESULTS%
@@ -765,7 +768,7 @@ if not "%TEST_EXIT%"=="0" exit /b %TEST_EXIT%
 exit /b 0
 
 :fail
-set "TEST_EXIT=%errorlevel%"
+rem A failed registration must propagate nonzero even after reporting/cleanup.
 echo [RED] Tracker_HUD test suite stopped on failure.
 >> "%TRACKER_HUD_RESULTS%" echo [RED] Tracker_HUD test suite stopped on failure.
 echo.
@@ -773,4 +776,4 @@ echo [Tracker_HUD] Results saved to:
 echo   %TRACKER_HUD_RESULTS%
 del /q "%TRACKER_HUD_TEMP%" >nul 2>&1
 popd
-exit /b %TEST_EXIT%
+exit /b 1
