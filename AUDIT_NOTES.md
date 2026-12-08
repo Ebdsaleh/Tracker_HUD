@@ -17,6 +17,7 @@
 - Recorder v1 stays **frozen**. Do not expand language adapters, rearchitect unrelated systems, publish alpha, or move/recreate the existing v0.9.1 tag.
 - Previous **AN-001 through AN-006** were resolved historically in the pre-tag documentation review. They remain in the historical register; do **not** reopen or erase them merely because this queue is new. THUD-QA-005 is a separate, later post-tag wording discrepancy.
 - **Maintainer direction (2026-12-08): authorise one consolidated developer remediation campaign for checkpoints 3–10.** Checkpoints 1–2 have developer-reported native validation at `fad1a4efbb4b2592557f2ec081b48feb73cc60f1` (345/345 reported passing), but this is **not independent verification**; retain both as **Awaiting verification** until Dot performs the later full-candidate audit. Do not treat the reported commit or test outcomes as revalidated by this documentation update.
+- **CH03 developer validation (2026-12-08):** `3f64c1ffff7a33d802fc599079af585214cb65a9` passed 346/346 native Windows tests and the automated profile. Off-focus Python context requests fail closed; focused source/revision, split, wipe/reopen and recovery controls passed. CH03 is Awaiting verification, not Resolved. Continue CH04 next; the single consolidated independent audit remains pending.
 - The numbered checkpoint acceptance criteria below remain the working requirements; developers may group compatible implementation and test runs without dropping any required evidence. Dot is **not** to be called back after each fix.
 
 ## Exact next action — authorised consolidated development campaign (2026-12-08)
@@ -34,7 +35,7 @@
 |---|---|---|---|---|
 | THUD-QA-001 | P0 / High | Reproduced at v0.9.1; developer reports correction and native tests at fad1a4e | Awaiting verification | **Blocker** — fix or disable affected unsupported heuristic |
 | THUD-QA-002 | P0 / High | Reproduced at v0.9.1; developer reports correction and native tests at fad1a4e | Awaiting verification | **Blocker** — preserve distinct declarations |
-| THUD-ARCH-001 | P1 / Medium | Reproduced at off-focus API boundary; ordinary interactive impact unverified | Open | Fix/verify source ownership |
+| THUD-ARCH-001 | P1 / Medium | Reproduced at off-focus API boundary; developer native 346/346 at 3f64c1f (2026-12-08), including 17 ownership observations and current-buffer alias; original interactive impact unverified | Awaiting verification | Fix/verify source ownership |
 | THUD-SEC-001 | P1 / Medium | Credible resource/availability risk; actual hang or exploit **not demonstrated** | Open | Bound or explicitly restrict supported input envelope |
 | THUD-SEC-002 | P1 / Medium | Verified dependency/provenance assurance gap; no compromise demonstrated | Open | Known-good install/ABI/parser provenance and diagnostics |
 | THUD-QA-003 | P1 / Medium | Source-confirmed runner defect; Windows failure path **not yet reproduced** | Open | Report publication failures must not appear green |
