@@ -17,6 +17,9 @@ rem Optional trusted destination override for disposable publication tests.
 set "TRACKER_HUD_PROFILE_RESULTS=%USERPROFILE%\Desktop\trackerHUD_profile_results.txt"
 if defined TRACKER_HUD_PROFILE_DESTINATION set "TRACKER_HUD_PROFILE_RESULTS=%TRACKER_HUD_PROFILE_DESTINATION%"
 set "TRACKER_HUD_PROFILE_TEMP=%TEMP%\trackerHUD_profile_output_%RANDOM%_%RANDOM%.txt"
+rem Normalize trusted paths before COPY, FC and MOVE (cmd native separators).
+set "TRACKER_HUD_PROFILE_RESULTS=%TRACKER_HUD_PROFILE_RESULTS:/=\%"
+set "TRACKER_HUD_PROFILE_TEMP=%TRACKER_HUD_PROFILE_TEMP:/=\%"
 set "TRACKER_HUD_PROFILE_STAGE=%TRACKER_HUD_PROFILE_RESULTS%.stage.%RANDOM%_%RANDOM%"
 
 if exist "%TRACKER_HUD_PROFILE_TEMP%" (
