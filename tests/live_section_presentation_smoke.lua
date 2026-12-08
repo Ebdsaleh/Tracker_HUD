@@ -90,6 +90,7 @@ local function run()
     local selections=0
     local accessibility_cases=0
     local parity_cases=0
+    local width_cases=0
     for _,f in ipairs(fixtures) do
         local lang,source,order=f[1],f[2],f[3]
         local buf=api.nvim_create_buf(false,false)
@@ -377,6 +378,72 @@ local function run()
                     targets_equal=true,records_equal=true}))
             end
         end
+        -- THUD-QA-004: measure the actual HUD window, not the focused
+        -- source window. Give the headless editor enough columns for 120;
+        -- retain the historical default-grid matrix and its clipping evidence.
+        -- This is a controlled native Neovim layout, not a physical TUI test.
+        local previous_columns=vim.o.columns
+        vim.o.columns=237
+        assert(vim.o.columns==237,"controlled editor grid unavailable")
+        vim.cmd("HudPresentation standard")
+        local panel=current_panel()
+        for _,width in ipairs({40,52,80,120}) do
+            vim.cmd("HudSize "..width)
+            local actual=api.nvim_win_get_width(current_panel())
+            assert(actual==width and hud.get_panel_size()==width,
+                "requested HUD width "..width.." actual "..actual.." adapter "..lang)
+            for _,encoding in ipairs({"rich","plain"}) do
+                vim.cmd("HudVisualMode "..encoding)
+                local pw=current_panel()
+                local pb=api.nvim_win_get_buf(pw)
+                local measured=api.nvim_win_get_width(pw)
+                local source_width=api.nvim_win_get_width(win)
+                assert(pw==panel and pw~=win and measured==width
+                    and measured+source_width+1==vim.o.columns,
+                    "incorrect split geometry: "..lang.." "..encoding.." "..width)
+                local rows=api.nvim_buf_get_lines(pb,0,-1,false)
+                local headings,selected_row={},nil
+                for i,row in ipairs(rows) do
+                    api.nvim_win_set_cursor(pw,{i,0})
+                    local target=hud.get_target_at_panel_cursor()
+                    if target and target.kind=="section" then
+                        assert(titles[target.id] and row:find(titles[target.id],1,true),
+                            "missing section label at requested width")
+                        headings[#headings+1]=target.id
+                        if target.id==order[1] then selected_row=i end
+                    end
+                end
+                assert(vim.deep_equal(headings,order) and selected_row
+                    and vim.wo[pw].wrap and sections.is_expanded("scope_members"),
+                    "section labels, wrapping or expansion lost at requested width")
+                local neutral=0
+                local title_group=highlights.group_name(config,"plain_active_section_title")
+                for _,mark in ipairs(api.nvim_buf_get_extmarks(pb,ns,0,-1,{details=true})) do
+                    if contains_group(mark[4].hl_group,title_group) then
+                        assert(mark[2]+1==selected_row and mark[3]==0
+                            and mark[4].end_col==#titles[order[1]],
+                            "plain selected title at incorrect range")
+                        neutral=neutral+1
+                    end
+                end
+                assert(neutral==(encoding=="plain" and 1 or 0),
+                    "incorrect plain title cue at requested width")
+                assert(state.source_context==ctx and inspect.get_mode()==order[1]
+                    and api.nvim_get_current_win()==win and api.nvim_get_current_buf()==buf
+                    and vim.deep_equal(api.nvim_win_get_cursor(win),pos)
+                    and api.nvim_buf_get_changedtick(buf)==tick,
+                    "width check changed source publication")
+                width_cases=width_cases+1
+                print("OBSERVED THUD-QA-004 width "..vim.json.encode({
+                    adapter=lang,visual=encoding,requested_width=width,
+                    actual_width=measured,source_width=source_width,
+                    editor_columns=vim.o.columns,wrap=vim.wo[pw].wrap,
+                    headings=headings,neutral_title_marks=neutral,
+                    physical=false}))
+            end
+        end
+        vim.o.columns=previous_columns
+        assert(vim.o.columns==previous_columns,"editor grid not restored")
         config.visual_language.mode="rich"
         config.presentation.mode="standard"
         vim.cmd("HudPresentation standard")
@@ -391,6 +458,8 @@ local function run()
     print("PASS Tracker_HUD live accessibility matrix: cases="..accessibility_cases)
     assert(parity_cases==75)
     print("PASS THUD-QA-004 live target and semantic snapshot parity: cases="..parity_cases)
+    assert(width_cases==40)
+    print("PASS THUD-QA-004 controlled HUD width matrix: cases="..width_cases)
 end
 local ok,err=xpcall(run,debug.traceback)
 if not ok then
