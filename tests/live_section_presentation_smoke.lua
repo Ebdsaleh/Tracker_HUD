@@ -327,6 +327,7 @@ local function run()
                 and snapshot.cursor.line==pos[1] and snapshot.cursor.byte_column==pos[2])
             local records=0
             local member_ids=0
+            local register_control=false
             for _,group in ipairs(snapshot.sections) do
                 assert(group.rendered_lines==nil,"unexpected renderer text")
                 records=records+#group.records
@@ -336,23 +337,34 @@ local function run()
                             member_ids=member_ids+1
                         end
                     end
+                elseif group.id=="registers" then
+                    for _,record in ipairs(group.records) do
+                        if record.name=="rax" and type(record.id)=="string"
+                            and record.id~="" and record.resolved==true
+                            and tostring(record.value)=="42" then
+                            register_control=true
+                        end
+                    end
                 end
             end
-            assert(member_ids>0,"no captured member identities: "..lang)
+            -- The label-free ASM fixture need not expose a Scope Member.
+            -- Require its real register fact instead of inventing a member.
+            assert((lang=="asm" and register_control) or (lang~="asm" and member_ids>0),
+                "missing positive semantic identity control: "..lang)
             assert(state.source_context==ctx and inspect.get_mode()==order[1]
                 and api.nvim_get_current_win()==win
                 and vim.deep_equal(api.nvim_win_get_cursor(win),pos)
                 and api.nvim_buf_get_changedtick(buf)==tick
                 and vim.deep_equal(rows,api.nvim_buf_get_lines(pb,0,-1,false)),
                 "capture changed live publication")
-            return {targets=ids,snapshot=snapshot},width,records,member_ids,nodes
+            return {targets=ids,snapshot=snapshot},width,records,member_ids,nodes,register_control
         end
         local baseline=parity_sample("rich","standard")
         for _,encoding in ipairs({"rich","tagged","markers","plain","auto"}) do
             vim.cmd("HudVisualMode "..encoding)
             for _,lens in ipairs({"standard","learning","diagram"}) do
                 vim.cmd("HudPresentation "..lens)
-                local observed,width,records,member_ids,nodes=parity_sample(encoding,lens)
+                local observed,width,records,member_ids,nodes,register_control=parity_sample(encoding,lens)
                 assert(vim.deep_equal(observed.targets,baseline.targets),
                     "live target identities changed: "..lang.." "..encoding.." "..lens)
                 assert(vim.deep_equal(observed.snapshot,baseline.snapshot),
@@ -361,6 +373,7 @@ local function run()
                 print("OBSERVED THUD-QA-004 parity "..vim.json.encode({
                     adapter=lang,visual=encoding,presentation=lens,actual_width=width,
                     records=records,member_ids=member_ids,node_targets=nodes,
+                    register_control=register_control,
                     targets_equal=true,records_equal=true}))
             end
         end
