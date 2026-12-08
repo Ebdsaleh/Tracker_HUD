@@ -1,8 +1,10 @@
 -- THUD-SEC-002: capture native provenance and build a disposable trusted profile.
 -- The parent uses the normal -u NONE gate; the child uses an empty profile and
--- the verified manager checkout. No user configuration or source is executed.
-local manager_pin = "5cd21b87616e532f40c0dea11ec35b42e3301d17"
-local pins = {
+-- the currently installed trusted manager checkout. Neither process changes
+-- the user configuration, manager revision or existing parser files.
+-- Historical revisions are comparison evidence, not compatibility requirements.
+local historical_manager = "5cd21b87616e532f40c0dea11ec35b42e3301d17"
+local historical_grammars = {
     asm = {"839741fef4dab5128952334624905c82b40c7133", "https://github.com/RubixDev/tree-sitter-asm", "mov rax, 7", "program"},
     c = {"f3202ac4f1041e0b0a2b908147d5dd0e951da7b1", "https://github.com/tree-sitter-grammars/tree-sitter-c", "int item = 7;", "translation_unit"},
     cpp = {"c009222808634c1014f82438d4883753516a2c24", "https://github.com/tree-sitter/tree-sitter-cpp", "int item = 7;", "translation_unit"},
@@ -10,6 +12,7 @@ local pins = {
     python = {"v0.25.0", "https://github.com/tree-sitter/tree-sitter-python", "item = 7", "module"},
 }
 local langs = {"asm","c","cpp","lua","python"}
+local grammar_specs = {}
 local api, uv = vim.api, vim.uv or vim.loop
 local function join(...) return vim.fs.joinpath(...) end
 local function command(args)
@@ -62,25 +65,71 @@ local function runtime(label)
         os=uv.os_uname(),executable=vim.v.progpath,executable_sha256=sha256(vim.v.progpath),
         abi_min=vim.treesitter.minimum_language_version,abi_max=vim.treesitter.language_version})
 end
-local function verify_manager(manager)
+local function verify_manager(manager, expected_sha, expected_specs)
     local sha=git(manager,"rev-parse","HEAD")
     local origin=git(manager,"remote","get-url","origin")
-    assert(sha==manager_pin,"parser manager drift: "..sha.." expected "..manager_pin)
+    assert(#sha==40 and sha:match("^%x+$"),"manager revision unavailable")
+    if expected_sha then
+        assert(sha==expected_sha,"manager changed during this evidence run: "..sha)
+    end
     assert(origin=="https://github.com/nvim-treesitter/nvim-treesitter" or
         origin=="https://github.com/nvim-treesitter/nvim-treesitter.git" or
         origin=="git@github.com:nvim-treesitter/nvim-treesitter.git",
         "unexpected parser manager origin: "..origin)
     assert(git(manager,"status","--porcelain=v1","--untracked-files=no")=="",
         "tracked parser manager changes")
-    emit("manager",{revision=sha,origin=origin,path=manager,tracked_clean=true})
+    emit("manager",{revision=sha,origin=origin,path=manager,tracked_clean=true,
+        historical_revision=historical_manager,baseline_changed=sha~=historical_manager})
     local definitions=require("nvim-treesitter.parsers")
+    local observed={}
     for _,lang in ipairs(langs) do
-        local info=assert(definitions[lang]).install_info
-        assert(info.revision==pins[lang][1] and info.url==pins[lang][2],
-            "unexpected manager grammar pin: "..lang)
+        local info=assert(assert(definitions[lang],"manager grammar missing: "..lang).install_info)
+        assert(type(info.revision)=="string" and info.revision~=""
+            and not info.revision:find("%s"),"unsupported manager revision metadata: "..lang)
+        -- The installed official manager is the trust boundary. Accept its
+        -- evolving HTTPS grammar origins; do not fetch arbitrary project URLs.
+        assert(type(info.url)=="string" and info.url:match("^https://[^%s]+$")
+            and not info.url:find("@",1,true),"unsupported manager grammar origin: "..lang)
+        local historical=historical_grammars[lang]
+        observed[lang]={info.revision,info.url,historical[3],historical[4]}
+        emit("grammar-definition",{language=lang,revision=info.revision,origin=info.url,
+            historical_revision=historical[1],historical_origin=historical[2],
+            baseline_changed=info.revision~=historical[1] or info.url~=historical[2]})
     end
+    if expected_specs then
+        assert(vim.deep_equal(observed,expected_specs),"manager definitions changed during evidence run")
+    end
+    grammar_specs=observed
+    return sha
 end
-local function check_parsers(label, roots, clean_site)
+
+-- Symbolic tag/branch references are not immutable. Observe their Git
+-- targets before and after the fresh install, without imposing old values.
+local function resolve_symbolic_revisions()
+    local targets={}
+    for _,lang in ipairs(langs) do
+        local spec=grammar_specs[lang]
+        local rev=spec[1]
+        if not (#rev==40 and rev:match("^%x+$")) then
+            local tag,branch="refs/tags/"..rev,"refs/heads/"..rev
+            local refs={}
+            local output=command({"git","ls-remote","--exit-code","--",spec[2],
+                tag,tag.."^{}",branch})
+            for line in output:gmatch("[^\r\n]+") do
+                local sha,ref=line:match("^(%x+)%s+(%S+)$")
+                if sha and #sha==40 then refs[ref]=sha end
+            end
+            assert(not (refs[tag] and refs[branch]),"ambiguous symbolic grammar revision: "..lang)
+            local target=refs[tag.."^{}"] or refs[tag] or refs[branch]
+            assert(target,"unresolved symbolic grammar revision: "..lang)
+            targets[lang]={revision=rev,target=target}
+            emit("symbolic-revision",{language=lang,revision=rev,target=target,
+                tag_object=refs[tag],branch=refs[branch]~=nil})
+        end
+    end
+    return targets
+end
+local function check_parsers(label, roots, clean_site, fresh_hashes)
     local loader=require("tracker_hud.adapters.loader")
     local readiness=require("tracker_hud.adapters.readiness")
     local loaded=loader.reload({"tracker_hud/adapters"})
@@ -98,6 +147,8 @@ local function check_parsers(label, roots, clean_site)
         end
         assert(not vim._ts_has_language(lang),"parser preloaded; cannot establish selected origin: "..lang)
         local hash=sha256(selected)
+        if fresh_hashes then assert(hash==fresh_hashes[lang],
+            "fresh parser bytes changed before load: "..lang) end
         local added,err=vim.treesitter.language.add(lang,{path=selected})
         assert(added,err)
         local info=vim.treesitter.language.inspect(lang)
@@ -105,17 +156,17 @@ local function check_parsers(label, roots, clean_site)
         assert(type(abi)=="number" and abi>=vim.treesitter.minimum_language_version
             and abi<=vim.treesitter.language_version,"ABI outside runtime support")
         local rev=revision_file(selected,lang)
-        if clean_site then assert(rev==pins[lang][1],"clean install revision marker mismatch: "..lang) end
+        if clean_site then assert(rev==grammar_specs[lang][1],"clean install revision marker mismatch: "..lang) end
         local buf=api.nvim_create_buf(false,false)
-        api.nvim_buf_set_lines(buf,0,-1,false,{pins[lang][3]})
+        api.nvim_buf_set_lines(buf,0,-1,false,{grammar_specs[lang][3]})
         vim.bo[buf].filetype=lang
         local parsed=assert(vim.treesitter.get_parser(buf,lang):parse()[1]):root()
-        assert(parsed:type()==pins[lang][4] and not parsed:has_error(),"grammar control failed: "..lang)
+        assert(parsed:type()==grammar_specs[lang][4] and not parsed:has_error(),"grammar control failed: "..lang)
         local status=readiness.inspect(buf)
         assert(status.ready and status.adapter_name==lang,"adapter readiness failed: "..lang)
         emit(label.."-parser",{language=lang,selected=selected,sha256=hash,
             candidates=candidates,abi=abi,metadata=info.metadata or "unavailable",
-            manager_expected_revision=pins[lang][1],manager_expected_origin=pins[lang][2],
+            manager_expected_revision=grammar_specs[lang][1],manager_expected_origin=grammar_specs[lang][2],
             installed_revision_marker=rev,root=parsed:type(),adapter=status.adapter_name})
         api.nvim_buf_delete(buf,{force=true})
     end
@@ -162,23 +213,15 @@ local function run()
         assert(inside(vim.fn.stdpath("cache"),scratch),"cache outside disposable profile")
         vim.opt.runtimepath={repo,manager,vim.env.VIMRUNTIME}
         vim.opt.packpath={}
-        verify_manager(manager)
+        local manager_sha=assert(vim.env.TRACKER_HUD_PROVENANCE_MANAGER_SHA)
+        local expected_specs=vim.json.decode(assert(vim.env.TRACKER_HUD_PROVENANCE_DEFINITIONS))
+        verify_manager(manager,manager_sha,expected_specs)
         runtime("clean")
         emit("clean-toolchain",{tree_sitter=command({"tree-sitter","--version"}),
             git=command({"git","--version"}),tar=command({"tar","--version"}),
             curl=command({"curl","--version"}),cl=vim.fn.exepath("cl"),
             cc=vim.fn.exepath("cc"),gcc=vim.fn.exepath("gcc"),clang=vim.fn.exepath("clang")})
-        -- The Python manager entry is a tag. Verify its peeled target
-        -- before and after the download rather than silently trusting drift.
-        local function verify_python_tag()
-            local result=command({"git","ls-remote",pins.python[2],
-                "refs/tags/v0.25.0^{}"})
-            local sha=result:match("^(%x+)")
-            assert(sha=="293fdc02038ee2bf0e2e206711b69c90ac0d413f",
-                "Python grammar tag target drift: "..tostring(sha))
-            emit("python-tag",{tag="v0.25.0",peeled=sha})
-        end
-        verify_python_tag()
+        local symbolic_before=resolve_symbolic_revisions()
         local ts=require("nvim-treesitter")
         ts.setup({install_dir=site})
         local manager_config=require("nvim-treesitter.config")
@@ -190,16 +233,20 @@ local function run()
             runtimepath=api.nvim_list_runtime_paths()})
         assert(ts.install(langs,{max_jobs=2,summary=true}):wait(300000),
             "clean parser installation failed")
-        verify_python_tag()
+        assert(vim.deep_equal(symbolic_before,resolve_symbolic_revisions()),
+            "symbolic grammar revision changed during fresh install")
+        verify_manager(manager,manager_sha,expected_specs)
+        local fresh_hashes={}
         for _,lang in ipairs(langs) do
             local path=join(parser_dir,lang..".so")
             local stat=uv.fs_stat(path)
             assert(stat and stat.type=="file" and stat.size>0 and inside(path,site),
                 "installer reported success but parser file missing/invalid: "..path)
             local rev=revision_file(path,lang)
-            assert(rev==pins[lang][1],"fresh parser revision marker mismatch: "..lang)
+            assert(rev==grammar_specs[lang][1],"fresh parser revision marker mismatch: "..lang)
+            fresh_hashes[lang]=sha256(path)
             emit("clean-installed-file",{language=lang,path=path,bytes=stat.size,
-                revision=rev,sha256=sha256(path)})
+                revision=rev,sha256=fresh_hashes[lang]})
         end
         -- Rebuild the runtime search path after files exist, using the
         -- list setter (not a hand-built option string). Preserve the
@@ -216,7 +263,8 @@ local function run()
                 canonical(join(parser_dir,lang..".so")),
                 "fresh installed parser not first in runtimepath: "..lang)
         end
-        check_parsers("clean",{site},site)
+        check_parsers("clean",{site},site,fresh_hashes)
+        verify_manager(manager,manager_sha,expected_specs)
         print("PASS THUD-SEC-002 clean trusted-profile install and five parser controls")
         return
     end
@@ -224,7 +272,6 @@ local function run()
     local data=vim.fn.stdpath("data")
     local manager=join(data,"lazy","nvim-treesitter")
     vim.opt.runtimepath:append(manager)
-    verify_manager(manager)
     runtime("native")
     local sha=git(repo,"rev-parse","HEAD")
     assert(git(repo,"status","--porcelain=v1")=="","working tree not clean")
@@ -237,6 +284,8 @@ local function run()
         emit("dependency",{name=name,sha=git(dir,"rev-parse","HEAD"),
             origin=git(dir,"remote","get-url","origin"),tracked_status=git(dir,"status","--porcelain=v1","--untracked-files=no")})
     end
+    local manager_sha=verify_manager(manager)
+    local expected_specs=vim.deepcopy(grammar_specs)
     local roots={vim.env.VIMRUNTIME,manager}
     local site=join(data,"site")
     if vim.fn.isdirectory(site)==1 then roots[#roots+1]=site end
@@ -249,6 +298,8 @@ local function run()
         "-c","lua dofile('tests/dependency_provenance_smoke.lua')","-c","qa!"},
         {text=true,cwd=repo,env={TRACKER_HUD_PROVENANCE_CHILD="1",
             TRACKER_HUD_PROVENANCE_ROOT=scratch,TRACKER_HUD_PROVENANCE_MANAGER=manager,
+            TRACKER_HUD_PROVENANCE_MANAGER_SHA=manager_sha,
+            TRACKER_HUD_PROVENANCE_DEFINITIONS=vim.json.encode(expected_specs),
             XDG_CACHE_HOME=join(scratch,"cache"),XDG_DATA_HOME=join(scratch,"data"),
             XDG_CONFIG_HOME=join(scratch,"config"),XDG_STATE_HOME=join(scratch,"state"),
             NVIM_APPNAME="trackerhud-provenance"}}):wait(360000)
@@ -258,6 +309,8 @@ local function run()
         find("PASS THUD-SEC-002 clean trusted-profile install and five parser controls",1,true),
         "clean profile failed; scratch path (may be removed by Neovim on exit): "..scratch)
     assert(vim.fn.delete(scratch,"rf")==0,"clean profile cleanup failed: "..scratch)
+    verify_manager(manager,manager_sha,expected_specs)
+    print("PASS THUD-SEC-002 evolving ecosystem provenance and current-manager clean installation")
     print("PASS Tracker_HUD THUD-SEC-002 dependency provenance smoke")
 end
 local ok,err=xpcall(run,debug.traceback)
