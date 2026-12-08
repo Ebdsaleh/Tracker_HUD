@@ -89,6 +89,7 @@ local function run()
     end
     local selections=0
     local accessibility_cases=0
+    local parity_cases=0
     for _,f in ipairs(fixtures) do
         local lang,source,order=f[1],f[2],f[3]
         local buf=api.nvim_create_buf(false,false)
@@ -283,6 +284,89 @@ local function run()
                     groups=group_names,statusline=status}))
             end
         end
+        -- THUD-QA-004: compare live actionable row identities and the entire
+        -- non-text Recorder projection at one unchanged source position.
+        -- Do not equate this headless check with physical accessibility.
+        vim.cmd("HudSize 52")
+        vim.cmd("HudVisualMode rich")
+        vim.cmd("HudPresentation standard")
+        if lang=="asm" then
+            assert(sections.set_expanded("registers",true))
+            assert(hud.update_panel())
+        end
+        local function parity_sample(encoding,lens)
+            -- Match the explicit capture configuration to the public live commands.
+            config.visual_language.mode=encoding
+            config.presentation.mode=lens
+            local pw=current_panel()
+            local pb=api.nvim_win_get_buf(pw)
+            local width=api.nvim_win_get_width(pw)
+            local rows=api.nvim_buf_get_lines(pb,0,-1,false)
+            local ids={}
+            local nodes=0
+            for i=1,#rows do
+                api.nvim_win_set_cursor(pw,{i,0})
+                local target=hud.get_target_at_panel_cursor()
+                if target then
+                    assert(type(target.kind)=="string" and type(target.id)=="string"
+                        and target.id~="","invalid live target identity")
+                    ids[#ids+1]={kind=target.kind,id=target.id}
+                    if target.kind=="node" then nodes=nodes+1 end
+                end
+            end
+            assert(nodes>0,"no live node target; parity would be vacuous: "..lang)
+            assert(state.source_context==ctx and inspect.get_mode()==order[1]
+                and api.nvim_get_current_win()==win and api.nvim_get_current_buf()==buf
+                and vim.deep_equal(api.nvim_win_get_cursor(win),pos)
+                and api.nvim_buf_get_changedtick(buf)==tick,
+                "presentation changed live source publication: "..lang)
+            local snapshot=assert(capture.capture_current(config,{
+                include_scope=true,include_low_level=true,include_rendered_text=false,
+                panel_width=width,inspect_mode=order[1]}))
+            assert(snapshot.source.buffer_id==buf and snapshot.source.changedtick==tick
+                and snapshot.cursor.line==pos[1] and snapshot.cursor.byte_column==pos[2])
+            local records=0
+            local member_ids=0
+            for _,group in ipairs(snapshot.sections) do
+                assert(group.rendered_lines==nil,"unexpected renderer text")
+                records=records+#group.records
+                if group.id=="scope_members" then
+                    for _,record in ipairs(group.records) do
+                        if type(record.id)=="string" and record.id~="" then
+                            member_ids=member_ids+1
+                        end
+                    end
+                end
+            end
+            assert(member_ids>0,"no captured member identities: "..lang)
+            assert(state.source_context==ctx and inspect.get_mode()==order[1]
+                and api.nvim_get_current_win()==win
+                and vim.deep_equal(api.nvim_win_get_cursor(win),pos)
+                and api.nvim_buf_get_changedtick(buf)==tick
+                and vim.deep_equal(rows,api.nvim_buf_get_lines(pb,0,-1,false)),
+                "capture changed live publication")
+            return {targets=ids,snapshot=snapshot},width,records,member_ids,nodes
+        end
+        local baseline=parity_sample("rich","standard")
+        for _,encoding in ipairs({"rich","tagged","markers","plain","auto"}) do
+            vim.cmd("HudVisualMode "..encoding)
+            for _,lens in ipairs({"standard","learning","diagram"}) do
+                vim.cmd("HudPresentation "..lens)
+                local observed,width,records,member_ids,nodes=parity_sample(encoding,lens)
+                assert(vim.deep_equal(observed.targets,baseline.targets),
+                    "live target identities changed: "..lang.." "..encoding.." "..lens)
+                assert(vim.deep_equal(observed.snapshot,baseline.snapshot),
+                    "semantic snapshot changed: "..lang.." "..encoding.." "..lens)
+                parity_cases=parity_cases+1
+                print("OBSERVED THUD-QA-004 parity "..vim.json.encode({
+                    adapter=lang,visual=encoding,presentation=lens,actual_width=width,
+                    records=records,member_ids=member_ids,node_targets=nodes,
+                    targets_equal=true,records_equal=true}))
+            end
+        end
+        config.visual_language.mode="rich"
+        config.presentation.mode="standard"
+        vim.cmd("HudPresentation standard")
         vim.cmd("HudSize 80")
         vim.cmd("HudVisualMode rich")
     end
@@ -292,6 +376,8 @@ local function run()
     print("PASS Tracker_HUD live section presentation smoke: adapters=5 selections="..selections)
     assert(accessibility_cases==60)
     print("PASS Tracker_HUD live accessibility matrix: cases="..accessibility_cases)
+    assert(parity_cases==75)
+    print("PASS THUD-QA-004 live target and semantic snapshot parity: cases="..parity_cases)
 end
 local ok,err=xpcall(run,debug.traceback)
 if not ok then
