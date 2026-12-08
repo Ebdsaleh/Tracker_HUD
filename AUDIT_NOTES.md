@@ -16,22 +16,24 @@
 - Existing automated tests did **not** catch the two new adversarial semantic counterexamples. Regression green alone does not establish alpha readiness.
 - Recorder v1 stays **frozen**. Do not expand language adapters, rearchitect unrelated systems, publish alpha, or move/recreate the existing v0.9.1 tag.
 - Previous **AN-001 through AN-006** were resolved historically in the pre-tag documentation review. They remain in the historical register; do **not** reopen or erase them merely because this queue is new. THUD-QA-005 is a separate, later post-tag wording discrepancy.
-- This audit register is **not** a demand to implement everything immediately. The first authorised discussion/work tranche is checkpoints **1–2**. Later checkpoints are proposed and require maintainer prioritisation.
+- **Maintainer direction (2026-12-08): authorise one consolidated developer remediation campaign for checkpoints 3–10.** Checkpoints 1–2 have developer-reported native validation at `fad1a4efbb4b2592557f2ec081b48feb73cc60f1` (345/345 reported passing), but this is **not independent verification**; retain both as **Awaiting verification** until Dot performs the later full-candidate audit. Do not treat the reported commit or test outcomes as revalidated by this documentation update.
+- The numbered checkpoint acceptance criteria below remain the working requirements; developers may group compatible implementation and test runs without dropping any required evidence. Dot is **not** to be called back after each fix.
 
-## Exact next action — development handoff
+## Exact next action — authorised consolidated development campaign (2026-12-08)
 
-1. Pull latest main with a clean worktree and record its exact commit. Read this file **before** starting. Do not mutate the v0.9.1 tag.
-2. **Checkpoint 1 / THUD-QA-001:** first add a minimal negative Python fixture proving the wrong output at the tagged behaviour; capture RED (with failure due to the intended assertion, not a broken harness). Then implement the smallest safe fix or a correctly scoped fail-closed suppression, add positive controls, and capture GREEN.
-3. **Checkpoint 2 / THUD-QA-002:** first add a minimal negative same-line Lua declaration fixture, prove RED, then fix positioned declaration identity/visibility without destabilising unrelated roles, and capture GREEN.
-4. Return the exact new SHA, changed files, red-to-green evidence, cumulative Windows native-test output, any relevant profile results and a **private handoff**. Send the revision and evidence to Dot for **independent re-verification**; developer success alone changes finding status at most to **Awaiting verification**, never directly to Resolved.
-5. Do not begin checkpoint 3 or broaden scope without maintainer approval. Follow the preferred **10-checkpoint relay** model, using small reviewable increments/commits where practical and private handoff after each pull/request.
+1. Developer pulls latest `main` with a clean worktree, records the exact starting SHA and checks that the checkpoint 1–2 fixes and tests are actually present. The developer-reported completion at `fad1a4e` (345/345 native tests) is a **claim requiring artifact/revision reconciliation**, not independent closure.
+2. **Authorisation now covers checkpoints 3, 4, 5, 6, 7, 8, 9 and development preparation for 10 as one campaign.** Implement the remaining remediation and bounded tests, preserving the ten-checkpoint requirements below. Work in small, reviewable commits, with an accurate private handoff after every pull/request; do not artificially stop for a Dot review after each checkpoint.
+3. Preserve the first two fixes and their complete red/green history. Run cumulative native tests and relevant performance controls as each group lands. Maintain exact commit SHAs, changed-file lists, parser/runtime provenance, original Windows logs, hashes, reproductions and any failures or retries. Record any unresolved or deferred risk explicitly; do not silently claim it fixed.
+4. **Checkpoint 10 has two stages:** developers assemble and validate the **complete candidate** (including physical/accessibility evidence and documentation), then freeze an exact SHA for review. **Dot's independent full re-audit happens only once that candidate is ready**, covering all nine findings, regression risks and alpha-readiness gates. The development team does not self-certify Dot's sign-off.
+5. Status discipline: developer-validated corrections can be **Awaiting verification**, never **Resolved** without Dot's independent audit. Keep original v0.9.1 tag and Recorder v1 frozen. No automatic alpha release, tag, merge, broad scope expansion or audit conclusion.
+6. **Exact next developer action:** reconcile `fad1a4e` against current `main`, then begin **checkpoint 3 / THUD-ARCH-001**, Python Events source ownership, and continue through checkpoints 4–9 before submitting the consolidated candidate and evidence package for checkpoint 10.
 
 ### Stable active findings register (authoritative IDs)
 
 | ID | Priority / severity | Evidence classification at v0.9.1 | Status | Proposed alpha disposition |
 |---|---|---|---|---|
-| THUD-QA-001 | P0 / High | Reproduced: Python Events invents classes/objects inside multiline string data, including Recorder | Open | **Blocker** — fix or disable affected unsupported heuristic |
-| THUD-QA-002 | P0 / High | Reproduced: Lua Scope Members collapses a later same-line local binding/value | Open | **Blocker** — preserve distinct declarations |
+| THUD-QA-001 | P0 / High | Reproduced at v0.9.1; developer reports correction and native tests at fad1a4e | Awaiting verification | **Blocker** — fix or disable affected unsupported heuristic |
+| THUD-QA-002 | P0 / High | Reproduced at v0.9.1; developer reports correction and native tests at fad1a4e | Awaiting verification | **Blocker** — preserve distinct declarations |
 | THUD-ARCH-001 | P1 / Medium | Reproduced at off-focus API boundary; ordinary interactive impact unverified | Open | Fix/verify source ownership |
 | THUD-SEC-001 | P1 / Medium | Credible resource/availability risk; actual hang or exploit **not demonstrated** | Open | Bound or explicitly restrict supported input envelope |
 | THUD-SEC-002 | P1 / Medium | Verified dependency/provenance assurance gap; no compromise demonstrated | Open | Known-good install/ABI/parser provenance and diagnostics |
@@ -137,13 +139,13 @@ Dot observed a single member identity (member:::1:local:value) representing the 
 
 ### 10 — P1 / Final candidate gate — independent sign-off, not automatic release
 
-**Only after checkpoints above have been triaged or resolved:**
+**Development's final candidate-preparation gate; independent sign-off is a separate later audit, not a per-checkpoint development action. Only after the remediation work and explicit residual-risk decisions:**
 
 - Exact new candidate SHA, clean source worktree, installed plugin/tree and parser/grammar provenance agree.
 - Original **ERIDU Windows** cumulative native outputs and hashes supplied; tests and any failures/retries disclosed, plus fresh negative semantic fixtures and expected/actual controls for each fixed issue.
 - Matched repeated diagnostic/profile evidence on the **candidate** with source/environment and p50/p95/p99 sample counts, plus relevant cold/warm/jump/edit/revert and resource observations; keep prior C++/ASM tail variability as a qualified performance investigation, not a made-up regression.
 - Physical usability, Recorder trust boundary, documented compatibility and actual features match evidence; all High blockers **independently verified Resolved**, Medium issues explicitly resolved/deferred with maintainer risk decisions.
-- Dot independently updates private register and provides alpha assessment against the **new** SHA; maintainer explicitly decides whether to create a new alpha candidate/release tag. **Do not auto-tag, merge, release or move v0.9.1.**
+- The developer submits the **exact candidate SHA and one consolidated evidence package** for Dot's later independent full re-audit. Dot then updates the private register and provides an alpha assessment against that SHA; the maintainer separately decides whether to create a new alpha candidate/release tag. **Do not auto-tag, merge, release or move v0.9.1.**
 
 ## Evidence, provenance, and audit separation
 
@@ -151,7 +153,7 @@ Dot observed a single member identity (member:::1:local:value) representing the 
 - Private cumulative register: TrackerHUD_Audit_Register_v0.9.1.md — persistent THUD IDs and prior AN-001–006 history. This file is not the historical ledger.
 - Private active/remediation reference: TrackerHUD_Alpha_Remediation_Queue_v0.9.1.md — original ten-checkpoint independent audit recommendation.
 - Frozen charter: TrackerHUD_DOT_Comprehensive_Independent_Audit_Brief_v0.9.1.md — preserve commissioning criteria separately from later revisions.
-- A developer implementation is not independent verification. When a checkpoint is coded and self-tested, label it **Awaiting verification** until Dot checks the precise new SHA and evidence. An outcome that cannot be reproduced is **Not evaluated**, not quietly marked passed.
+- A developer implementation is not independent verification. When a checkpoint is coded and self-tested, label it **Awaiting verification** until Dot performs the **single end-of-campaign full re-audit** on the precise new candidate SHA and evidence. An outcome that cannot be reproduced is **Not evaluated**, not quietly marked passed.
 - **Private handoff after every pull/request:** record **Expected state now**, completed checkpoint/commit(s), exact build/parser/runtime identifiers, original artefact names/hashes, validation and failures, **Exact next action**. Do not place private handoff archives or raw personal logs in the repository.
 
-**Scope boundary:** This file is a documentation-only transfer of Dot's v0.9.1 findings and recommended remediation. It is **not** a new test run, an implemented correction, a release gate waiver, or a request for Rust/new adapters/Recorder feature expansion.
+**Scope boundary:** This file is a documentation-only update to the maintainer-authorised remediation order on 2026-12-08; the original v0.9.1 independent audit findings and evidence remain historical. It is **not** a new test run, an implemented correction, a release gate waiver, or a request for Rust/new adapters/Recorder feature expansion.
