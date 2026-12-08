@@ -72,6 +72,57 @@ local function run()
         end
         no,err=s.write(dir.."/missing/out.json")
         reject(no,err,"export exclusive create failed")
+        -- THUD-SEC-003: real disposable filesystem controls. An unrelated
+        -- binary file is not Recorder-owned and must never be replaced.
+        local sentinel=dir.."/unrelated sentinel.bin"
+        local sentinel_bytes="TrackerHUD unrelated bytes\0\255\r\n"
+        local f=assert(io.open(sentinel,"wb"))
+        assert(f:write(sentinel_bytes))
+        assert(f:close())
+        no,err=export.write(sample(),sentinel)
+        reject(no,err,"export exclusive create failed")
+        no,err=s.write(sentinel)
+        reject(no,err,"export exclusive create failed")
+        assert(read(sentinel)==sentinel_bytes)
+        local directory=dir.."/existing directory.json"
+        assert(vim.fn.mkdir(directory)==1)
+        no,err=export.write(sample(),directory)
+        reject(no,err,"export exclusive create failed")
+        no,err=s.write(directory)
+        reject(no,err,"export exclusive create failed")
+        assert(uv.fs_stat(directory).type=="directory")
+        assert(not uv.fs_scandir_next(assert(uv.fs_scandir(directory))))
+        print("OBSERVED THUD-SEC-003 filesystem "..vim.json.encode({
+            os=uv.os_uname().sysname,real_directory=assert(uv.fs_realpath(dir)),
+            sentinel_bytes=#sentinel_bytes,snapshot_no_overwrite=true,
+            session_no_overwrite=true,directory_empty=true,missing_parent_rejected=true}))
+
+        -- Observe the actual sink-open boundary. Validation must finish
+        -- before opening any destination, even for a malformed snapshot.
+        local invalid_dest=dir.."/rejected.json"
+        local bad_schema=sample()
+        bad_schema.schema_version=2
+        local too_large=sample()
+        too_large.targets.fixture=string.rep("x",1048577)
+        local original_open=uv.fs_open
+        local opens=0
+        uv.fs_open=function(...)
+            opens=opens+1
+            return original_open(...)
+        end
+        local valid_ok,valid_err=pcall(function()
+            local result,reason=export.write(bad_schema,invalid_dest)
+            reject(result,reason,"unsupported export snapshot schema")
+            result,reason=export.write(too_large,invalid_dest)
+            reject(result,reason,"snapshot string limit exceeded")
+            result,reason=export.write(sample(),invalid_dest,{max_output_bytes=1})
+            reject(result,reason,"export byte limit exceeded")
+        end)
+        uv.fs_open=original_open
+        assert(valid_ok,valid_err)
+        assert(opens==0 and not uv.fs_stat(invalid_dest)
+            and read(sentinel)==sentinel_bytes)
+        print("OBSERVED THUD-SEC-003 validation malformed=reject logical_budget=reject encoded_budget=reject opens=0")
         local absent=dir.."/failure.json"
         local original_write,original_sync,original_close,original_unlink=
             uv.fs_write,uv.fs_fsync,uv.fs_close,uv.fs_unlink
@@ -102,6 +153,7 @@ local function run()
         inject("cleanup","export failed; partial file cleanup failed")
         assert(s.write(absent) and read(absent)==payload)
         print("PASS invalid paths, short-write/flush/close cleanup, cleanup failure and sealed retry")
+        print("OBSERVED THUD-SEC-003 sink short_write=removed flush=removed close=removed cleanup_failure=reported retry=exact injected=true")
 
         local registry=require("tracker_hud.adapters.registry")
         local range=require("tracker_hud.analysis_range")
@@ -186,6 +238,8 @@ local function run()
                 and not uv.fs_stat(edited) and not range.cancel() and not range.suppress_refresh())
             assert(vim.api.nvim_buf_get_lines(buf,4,5,false)[1]=="// edited")
             print("PASS line and native word file parity, bounded/cancelled prefixes and no failed or unsafe publication")
+            assert(read(sentinel)==sentinel_bytes)
+            print("PASS THUD-SEC-003 trusted-directory filesystem, validation, cancellation and cleanup controls")
         end
         local ok,err=pcall(ranges)
         capture.capture_current=orig_capture

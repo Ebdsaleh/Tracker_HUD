@@ -107,6 +107,25 @@ another reader or interrupted process may observe partial bytes. Windows ACLs
 are determined by the OS and directory, not the POSIX mode. The caller is
 responsible for reviewing source material in exports before sharing.
 
+### Trusted-directory guidance (CH08)
+
+Choose an existing local directory you control, with appropriate access permissions,
+and a new unused filename. Prefer a private disposable directory for experiments.
+Do not export into a directory writable by untrusted users or processes. Paths
+are not confined to a sandbox: relative paths and parent components may resolve
+outside the current directory, and symlinks, junctions/reparse points, directory
+replacement and filesystem races are not hardened against hostile manipulation.
+Exclusive create is a no-overwrite safeguard, not an atomic publication or
+crash-durability guarantee. If cleanup fails, the warning means a partial file
+may remain; inspect it and remove it yourself only if safe to do so.
+
+Even without bang, records can contain identifiers, literal values, source
+snippets, paths or other sensitive source-derived information. Bang adds optional
+section-model text; it never permits overwrite. Review/redact a separate copy
+before sharing, and keep the original private if needed for evidence. There is
+no automatic upload, secret redaction or encryption. A safely cancelled range
+may publish a bounded prefix labelled `cancelled`, not `complete`.
+
 ## Optional scope projection (315)
 
 Set include_scope = true on capture_current (or export.capture_current) to

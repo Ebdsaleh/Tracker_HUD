@@ -174,6 +174,61 @@ local function run()
             assert(restarted.sample_count==2)
             print("PASS public scheduled cancellation, partial publication and restart")
 
+            -- THUD-SEC-003: both public commands, with and without bang,
+            -- must preserve an arbitrary non-Recorder binary file.
+            local uv=vim.uv or vim.loop
+            local sentinel=dir.."/unrelated sentinel.bin"
+            local sentinel_bytes="Not a Recorder file\0\255\r\n"
+            local f=assert(io.open(sentinel,"wb"))
+            assert(f:write(sentinel_bytes))
+            assert(f:close())
+            for _,bang in ipairs({"","!"}) do
+                vim.cmd("HudCapture"..bang.." "..sentinel)
+                notice(vim.log.levels.WARN,"capture failed: export exclusive create failed")
+                assert(read(sentinel)==sentinel_bytes)
+                restored()
+                expected_first,expected_last,expected_motion,expected_path,expected_text=
+                    2,3,"lines",sentinel,bang=="!"
+                vim.cmd("2,3HudRecord"..bang.." lines "..sentinel)
+                notice(vim.log.levels.WARN,"recording failed: export exclusive create failed")
+                assert(read(sentinel)==sentinel_bytes)
+                restored()
+                assert(not range.cancel() and not range.suppress_refresh())
+            end
+            -- Public cleanup warning: short write is injected, but the ten
+            -- bytes really exist on disk. Simulate unlink failure only for
+            -- this disposable destination; restore hooks even on error.
+            local partial=dir.."/partial.json"
+            local real_write,real_unlink=uv.fs_write,uv.fs_unlink
+            uv.fs_write=function(fd,data,offset)
+                return real_write(fd,data:sub(1,10),offset)
+            end
+            uv.fs_unlink=function(path)
+                if path==partial then return nil,"injected cleanup failure" end
+                return real_unlink(path)
+            end
+            local injected_ok,injected_err=pcall(vim.cmd,"HudCapture "..partial)
+            uv.fs_write,uv.fs_unlink=real_write,real_unlink
+            assert(injected_ok,injected_err)
+            notice(vim.log.levels.WARN,"capture failed: export failed; partial file cleanup failed")
+            assert(#read(partial)==10 and read(sentinel)==sentinel_bytes)
+            assert(uv.fs_unlink(partial) and not uv.fs_stat(partial))
+            restored()
+            vim.cmd("HudCapture "..partial)
+            notice(vim.log.levels.INFO,"captured ")
+            local recovered=vim.json.decode(read(partial))
+            assert(recovered.schema=="tracker_hud.analysis_snapshot"
+                and recovered.schema_version==1 and recovered.source.buffer_id==buf
+                and recovered.source.changedtick==tick)
+            restored()
+            print("OBSERVED THUD-SEC-003 public "..vim.json.encode({
+                capture_no_overwrite=2,record_no_overwrite=2,
+                sentinel_bytes=#sentinel_bytes,cleanup_warning=true,
+                injected_partial_bytes=10,cleanup_retry=true,
+                cancelled_samples=cancelled.sample_count,restarted_samples=restarted.sample_count}))
+            print("PASS THUD-SEC-003 public Capture/Record bang, cleanup warning and recovery")
+
+
             -- Reconfiguration occurs only while idle.
             setup("Tutor")
             commands("Hud",false)
