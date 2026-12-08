@@ -1353,7 +1353,7 @@ local function attach_context_sections(
     return context
 end
 
-function M.get_cursor_context(
+local function collect_cursor_context(
     bufnr,
     config,
     opts
@@ -1612,6 +1612,60 @@ function M.get_cursor_context(
         profile_token,
         shared_source_nodes
     )
+end
+
+-- This public API describes the editor's current cursor. Python's Events
+-- reducers now read the requested buffer, but the cursor and syntax node
+-- must belong to that same source. Reject off-focus requests rather than
+-- constructing a hybrid context or switching the caller's window.
+local function unavailable_source(message, filetype)
+    local result = context_engine.make_unavailable_context(message, filetype)
+    -- No trustworthy position in the requested source was established.
+    result.cursor = nil
+    return result
+end
+
+function M.get_cursor_context(bufnr, config, opts)
+    if bufnr == 0 then bufnr = vim.api.nvim_get_current_buf() end
+    if type(bufnr) ~= "number" or not vim.api.nvim_buf_is_valid(bufnr)
+        or not vim.api.nvim_buf_is_loaded(bufnr)
+    then
+        return unavailable_source("Tracker HUD source buffer unavailable", nil)
+    end
+
+    -- Limit this remediation to Python. Other adapters retain their
+    -- established collection path.
+    if vim.bo[bufnr].filetype ~= "python" then
+        return collect_cursor_context(bufnr, config, opts)
+    end
+
+    local api = vim.api
+    local win = api.nvim_get_current_win()
+    if api.nvim_win_get_buf(win) ~= bufnr then
+        return unavailable_source("Tracker HUD Python source is not focused", "python")
+    end
+
+    local tick = api.nvim_buf_get_changedtick(bufnr)
+    local position = api.nvim_win_get_cursor(win)
+    local result = collect_cursor_context(bufnr, config, opts)
+    if not api.nvim_buf_is_valid(bufnr) or not api.nvim_buf_is_loaded(bufnr)
+        or api.nvim_get_current_win() ~= win or api.nvim_win_get_buf(win) ~= bufnr
+        or api.nvim_buf_get_changedtick(bufnr) ~= tick
+        or vim.bo[bufnr].filetype ~= "python"
+        or not vim.deep_equal(api.nvim_win_get_cursor(win), position)
+    then
+        return unavailable_source("Tracker HUD Python source changed during analysis", "python")
+    end
+
+    -- Internal provenance for later direct Events/module recollection.
+    -- Recorder constructs its own explicit source envelope; no schema change.
+    if not result.unavailable then
+        result.python_event_source = {
+            buffer = bufnr, changedtick = tick, window = win,
+            line = position[1], byte_column = position[2],
+        }
+    end
+    return result
 end
 
 return M

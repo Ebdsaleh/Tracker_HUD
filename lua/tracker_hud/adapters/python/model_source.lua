@@ -92,8 +92,28 @@ function M.visible_lines(context, bufnr, root)
     -- The focused UI supplies its already parsed owning source. Standalone
     -- callers retain the current-buffer entry point, but never a raw fallback.
     local ok, lines = pcall(function()
-        bufnr = bufnr or vim.api.nvim_get_current_buf()
-        if not vim.api.nvim_buf_is_valid(bufnr) or not vim.api.nvim_buf_is_loaded(bufnr)
+        if type(context) ~= "table" or context.unavailable then return nil end
+        local api = vim.api
+        local owner = context.python_event_source
+        if owner then
+            -- A context returned by the public cursor API has explicit
+            -- provenance. Never rebind it to a different ambient source.
+            if type(owner) ~= "table" or (bufnr and bufnr ~= owner.buffer)
+                or api.nvim_get_current_win() ~= owner.window
+                or api.nvim_get_current_buf() ~= owner.buffer
+                or not api.nvim_buf_is_valid(owner.buffer)
+                or not api.nvim_buf_is_loaded(owner.buffer)
+                or api.nvim_buf_get_changedtick(owner.buffer) ~= owner.changedtick
+                or type(context.cursor) ~= "table"
+                or context.cursor.line ~= owner.line
+                or context.cursor.column ~= owner.byte_column + 1
+            then return nil end
+            local position = api.nvim_win_get_cursor(owner.window)
+            if position[1] ~= owner.line or position[2] ~= owner.byte_column then return nil end
+            bufnr = owner.buffer
+        end
+        bufnr = bufnr or api.nvim_get_current_buf()
+        if not api.nvim_buf_is_valid(bufnr) or not api.nvim_buf_is_loaded(bufnr)
             or vim.bo[bufnr].filetype ~= "python" then
             return nil
         end
