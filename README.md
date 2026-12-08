@@ -3,7 +3,9 @@
 By [@Ebdsaleh](https://github.com/Ebdsaleh)
 
 **Development milestone:** `v0.9.1` — pre-alpha stabilisation checkpoint (Git tag identifies the published milestone)  
-**Native-tested baseline:** [c052115](https://github.com/Ebdsaleh/Tracker_HUD/commit/c05211574ca9582a49af7776d690abf044e8749b) — CH335, 343/343 tests (Windows/Neovim)  
+**Historical milestone native-tested baseline:** [c052115](https://github.com/Ebdsaleh/Tracker_HUD/commit/c05211574ca9582a49af7776d690abf044e8749b) — CH335, 343/343 tests (Windows/Neovim)  
+**Frozen milestone target:** [v0.9.1](https://github.com/Ebdsaleh/Tracker_HUD/tree/v0.9.1) → `2aa7915916ff23e925b23ed2b6e265feeac7dc32` (documentation successor, not a fresh native run).  
+**Post-tag remediation evidence:** [7735429](https://github.com/Ebdsaleh/Tracker_HUD/commit/7735429ac1391960b3cec2348c8af2f1da110ee3) — CH08, 349/349 Windows/Neovim tests in the normally updated ecosystem, 2026-12-09 ERIDU local. Subsequent documentation changes are not fresh native runs. See [audit register](AUDIT_NOTES.md); independent verification and alpha approval remain pending.  
 **Evidence boundary:** CH334 ran at [fc8b75d](https://github.com/Ebdsaleh/Tracker_HUD/commit/fc8b75d031f666a7fb56ca246118c8591f368011); CH335 ran at its documentation-only successor. [a9a6b0f](https://github.com/Ebdsaleh/Tracker_HUD/commit/a9a6b0f8aa58f20a641ef25f63025e63ed73f0c7) and subsequent documentation-only audit corrections are not new native test runs.  
 **Visual-language specification:** [v0.4, updated implementation notes](docs/visual_language.md)
 
@@ -24,7 +26,7 @@ Tracker_HUD core
 
 Tracker_HUD is not intended to be a normal LSP replacement. Its main goal is to act as an **accessibility-first state tracker**: it shows what the program or machine state means at the current cursor position so the user does not need to hold the whole mental model in working memory.
 
-Tracker_HUD remains experimental and pre-alpha. Scheduled stabilisation testing is complete; the maintainer has deferred alpha release in favour of a separate polish and improve campaign. The supported display is a docked text panel. Five built-in adapters expose different levels of source-derived evidence; an exposed section does not necessarily imply machine-state analysis.
+Tracker_HUD remains experimental and pre-alpha. Historical CH327–335 scheduled stabilisation testing is complete; the maintainer deferred alpha release. The authorised post-v0.9.1 audit-remediation campaign is in progress. The supported display is a docked text panel. Five built-in adapters expose different levels of source-derived evidence; an exposed section does not necessarily imply machine-state analysis.
 
 ## What's new since v0.8.0
 
@@ -35,9 +37,9 @@ Tracker_HUD remains experimental and pre-alpha. Scheduled stabilisation testing 
 - Shared discovery/replay caches and opt-in profiling; fixture-specific regression measurements, not a universal latency guarantee.
 - Explicit bounded Analysis Recorder v1: single-cursor JSON and inclusive line/native word range JSON, optional section-model text, exclusive file creation and cooperative cancellation.
 
-**Validation:** CH335 passed 343/343 unique tests on Windows/Neovim, an independent reliability frontier, an 840-refresh diagnostic workload across five adapters and the ordinary nine-refresh ASM profile. The CH334 handoff reports two matched 840-refresh diagnostic runs on the same production code; the original independent log was checked directly, while the original cumulative/profile logs were unavailable for this audit. The CH335 cumulative suite itself includes 30 integrated Recorder cases (174 paired samples). The CH326 handoff reported physical Ctrl+C cancellation in a separate configured Windows C fixture; the original interactive capture files are not independently verified in this documentation audit. Headless panel evidence and timings do not certify all interactive behaviours, physical accessibility or every language construct. See the [candidate assessment](docs/alpha_candidate.md) for the measured scope, limitations and deferred alpha gate.
+**Historical milestone validation:** CH335 passed 343/343 unique tests on Windows/Neovim, an independent reliability frontier, an 840-refresh diagnostic workload across five adapters and the ordinary nine-refresh ASM profile. The CH334 handoff reports two matched 840-refresh diagnostic runs on the same production code; the original independent log was checked directly, while the original cumulative/profile logs were unavailable for this audit. The CH335 cumulative suite itself includes 30 integrated Recorder cases (174 paired samples). The CH326 handoff reported physical Ctrl+C cancellation in a separate configured Windows C fixture; the original interactive capture files are not independently verified in this documentation audit. Headless panel evidence and timings do not certify all interactive behaviours, physical accessibility or every language construct. See the [candidate assessment](docs/alpha_candidate.md) for the measured scope, limitations and deferred alpha gate.
 
-**Current direction:** preserve the v0.9.1 pre-alpha checkpoint and keep Recorder v1 frozen. The next polish and improve campaign requires separate scope approval. See the [approved stabilisation plan](docs/alpha_stabilisation.md), [recorder contract](docs/analysis_recorder_v1.md), [semantic facts](docs/semantic_fact_contract.md) and [visual language](docs/visual_language.md).
+**Current direction:** preserve the frozen v0.9.1 pre-alpha checkpoint and Recorder v1 while completing the authorised audit-remediation campaign. Use the normally evolving Neovim/Lazy installation and record actual dependency provenance; historical dependency versions are not compatibility requirements. See [trusted profile guidance](docs/trusted_profile.md). Further feature expansion requires separate scope approval. See the [approved stabilisation plan](docs/alpha_stabilisation.md), [recorder contract](docs/analysis_recorder_v1.md), [semantic facts](docs/semantic_fact_contract.md) and [visual language](docs/visual_language.md).
 
 ---
 
@@ -1865,7 +1867,7 @@ Install the Tree-sitter parsers appropriate for the files you want to inspect. T
 
 ## Roadmap
 
-The CH327–335 [stabilisation campaign](docs/alpha_stabilisation.md) has reached its scheduled automated endpoint. Alpha approval and unverified interactive evidence remain deferred. The v0.9.1 milestone records the pre-alpha checkpoint. The subsequent polish and improve campaign requires separate maintainer approval. Recorder v1 remains frozen. Prioritise semantic truth, regression prevention, presentation, accessibility and measured performance. New adapters, major architecture changes, advisory LSP and Recorder extensions require separate approval.
+The CH327–335 [stabilisation campaign](docs/alpha_stabilisation.md) has reached its scheduled automated endpoint. Alpha approval and unverified interactive evidence remain deferred. The v0.9.1 milestone records the pre-alpha checkpoint. The authorised post-tag audit-remediation campaign is documented in [AUDIT_NOTES.md](AUDIT_NOTES.md); unrelated feature expansion still requires separate maintainer approval. Recorder v1 remains frozen. Prioritise semantic truth, regression prevention, presentation, accessibility and measured performance. New adapters, major architecture changes, advisory LSP and Recorder extensions require separate approval.
 
 ## Current source structure
 
@@ -2112,7 +2114,7 @@ This means semantic meaning should not be duplicated separately in Registers, St
 
 ### `v0.9.1` — pre-alpha stabilisation checkpoint
 
-CH327–335 scheduled automated verification, including failure recovery, Lua/Python/C/C++/ASM semantic corrections, lifecycle and presentation checks, bounded accessibility fixtures and repeated performance observations. The last native run passed 343/343 tests at `c052115` on Windows/Neovim; subsequent documentation-only reconciliation and independent documentation review do not constitute a new native run. The independent documentation audit queue was cleared at [1e83ff9](https://github.com/Ebdsaleh/Tracker_HUD/commit/1e83ff98a2f6f6da156298df11fe1ab825735bfb). This milestone is not an alpha release or universal accessibility/performance certification. Alpha approval and broader interactive evidence remain deferred; Recorder v1 is unchanged. The Git tag, not this README alone, identifies the published milestone.
+CH327–335 scheduled automated verification, including failure recovery, Lua/Python/C/C++/ASM semantic corrections, lifecycle and presentation checks, bounded accessibility fixtures and repeated performance observations. The historical milestone's final native run passed 343/343 tests at `c052115` on Windows/Neovim; the later documentation-only reconciliation and independent documentation review leading to this tag do not constitute a new native run. Post-tag remediation results are separate evidence, not part of the frozen milestone. The independent documentation audit queue was cleared at [1e83ff9](https://github.com/Ebdsaleh/Tracker_HUD/commit/1e83ff98a2f6f6da156298df11fe1ab825735bfb). This milestone is not an alpha release or universal accessibility/performance certification. Alpha approval and broader interactive evidence remain deferred; Recorder v1 is unchanged. The Git tag, not this README alone, identifies the published milestone.
 
 ### `v0.9.0`
 

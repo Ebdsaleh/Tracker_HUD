@@ -1,8 +1,21 @@
 # CH335 — Pre-alpha stabilisation assessment (alpha deferred)
 
-This is an evidence and limitations statement, not a release announcement. The v0.9.0 tag remains the pre-alpha boundary at `8df41c5d3571f2ae6e544573530ace4b1e520fd0`. Final native-tested baseline: [c052115](https://github.com/Ebdsaleh/Tracker_HUD/commit/c05211574ca9582a49af7776d690abf044e8749b), documentation-only successor to CH334 fc8b75d. The maintainer deferred alpha release on 2026-12-07 and requested preparation for a v0.9.1 pre-alpha checkpoint. No tag has yet been created; no release or Recorder schema/command change is authorized.
+This is an evidence and limitations statement, not a release announcement. The v0.9.0 tag remains the earlier pre-alpha boundary at `8df41c5d3571f2ae6e544573530ace4b1e520fd0`. Historical CH335 native-tested baseline: [c052115](https://github.com/Ebdsaleh/Tracker_HUD/commit/c05211574ca9582a49af7776d690abf044e8749b), documentation-only successor to CH334 fc8b75d. On 2026-12-07 the maintainer deferred alpha release and requested preparation for a v0.9.1 pre-alpha checkpoint. The original assessment's statement that no tag had yet been created was true at that pre-publication point; it is not the current tag state.
 
-## Automated acceptance to date
+## Frozen tag and subsequent evidence (CH09 reconciliation)
+
+| Boundary | Exact identity | Evidence scope |
+|---|---|---|
+| CH334 | `fc8b75d031f666a7fb56ca246118c8591f368011` | Historical repeated native observations; original cumulative/profile logs unavailable in the earlier documentation audit |
+| CH335 | `c05211574ca9582a49af7776d690abf044e8749b` | Historical Windows 343/343 and standalone profile |
+| Reconciliation | `a9a6b0f8aa58f20a641ef25f63025e63ed73f0c7`, `1e83ff98a2f6f6da156298df11fe1ab825735bfb` | Documentation-only historical reconciliation and audit review, not new native runs |
+| Frozen v0.9.1 | annotated tag object `800292a90added95848084a6a08b6ad911f5e72a`, target `2aa7915916ff23e925b23ed2b6e265feeac7dc32` | Published 2026-12-07 UTC; pre-alpha checkpoint, not alpha approval or a new native run |
+| Post-tag CH08 | `7735429ac1391960b3cec2348c8af2f1da110ee3` | Developer native 349/349, fresh standalone profile, current manager a7250f67 after ordinary Lazy sync (2026-12-09 ERIDU local) |
+| Audit status recording | `a27654ebedd716b0b7859c78209527deeeaaa943` and this CH09 documentation update | Documentation-only successors; no fresh execution claimed |
+
+The CH335 results below describe that historical run, not the frozen tag itself or the later working tree. The authorised post-tag remediation evidence is recorded separately in [AUDIT_NOTES.md](../AUDIT_NOTES.md). CH08's correctness gate passed in the evolving ecosystem; five provisional timing targets were exceeded in clustered ASM/C++ tail observations and remain for CH10 repeat/investigation. No causal diagnosis, performance clearance or independent audit approval follows from that GREEN. The historical 40/120-column and physical coverage limitations below apply to CH335; subsequent CH07 controlled-width and physical evidence with maintainer-approved residual scope are recorded separately in the audit register. No tag movement, alpha release or Recorder schema/command change is authorised.
+
+## Historical automated acceptance at CH335
 
 CH327–334 are accepted within defined automated fixture coverage. CH335 final native evidence is complete; its original alpha approval gate is deferred, not passed or waived.
 
@@ -60,4 +73,4 @@ Milliseconds; per adapter counts 3/120/3/30/6/6. All warm and edit/jump/revert p
 - Recorder v1 remains bounded, explicitly invoked, local and frozen. Its optional section-model text is not a capture of the live Inspect occurrence overlay or terminal screen.
 - No open reproduced release-blocking failure is identified in the accepted automated fixtures. Broader interactive evidence and the maintainer's release judgement are not replaced by a passing test suite.
 
-The maintainer chose preparation for a v0.9.1 pre-alpha checkpoint and a subsequent separately scoped polish and improve campaign. Alpha approval and outstanding interactive evidence are deferred. Documentation-only reconciliation does not imply a fresh native execution at its new commit. No automatic release, movement of v0.9.0, or Recorder expansion.
+The maintainer chose preparation for the v0.9.1 pre-alpha checkpoint, now frozen, and subsequently authorised the audit-remediation campaign. This historical assessment did not approve alpha or certify outstanding interactive evidence. See the post-tag audit register for later evidence and explicit residual decisions. Documentation-only reconciliation does not imply a fresh native execution at its new commit. No automatic release, movement of v0.9.0 or v0.9.1, or Recorder expansion.
