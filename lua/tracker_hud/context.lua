@@ -19,6 +19,7 @@ local persistent_source_memory_prefix = nil
 local persistent_source_memory_discovery = nil
 local persistent_source_memory_discovery_identity = nil
 local source_node_snapshot = require("tracker_hud.source_node_snapshot")
+local analysis_envelope = require("tracker_hud.analysis_envelope")
 local analysis_profile = require("tracker_hud.analysis_profile")
 
 
@@ -1365,6 +1366,10 @@ local function collect_cursor_context(
         opts.profile_token
 
     local filetype = vim.bo[bufnr].filetype
+    local admitted, reason = analysis_envelope.check_source(bufnr)
+    if not admitted then
+        return context_engine.make_unavailable_context(reason, filetype)
+    end
 
     local parser_phase =
         profile_begin(
@@ -1404,18 +1409,29 @@ local function collect_cursor_context(
         )
     end
 
-    local tree = parser:parse()[1]
-    local root_node = nil
-
-    if tree then
-        root_node = tree:root()
-    end
+    local parsed, root_node = pcall(function()
+        local tree = parser:parse()[1]
+        return tree and tree:root()
+    end)
 
     profile_end(
         profile_token,
         "context.parser",
         parser_phase
     )
+
+    if not parsed or not root_node then
+        return context_engine.make_unavailable_context(
+            "Tracker HUD analysis unavailable: parser returned no usable tree", filetype)
+    end
+
+    local shared_source_nodes = source_node_snapshot.new(root_node,
+        nested_profile_options(profile_token, "context.source_nodes"))
+    local tree_admitted, tree_reason = analysis_envelope.check_tree(
+        bufnr, filetype, root_node, shared_source_nodes)
+    if not tree_admitted then
+        return context_engine.make_unavailable_context(tree_reason, filetype)
+    end
 
     local configure_profile_opts = nil
 
@@ -1481,15 +1497,6 @@ local function collect_cursor_context(
     local adapter = adapter_registry.get_adapter(filetype)
     local cursor = context_engine.get_cursor_location()
     local node = vim.treesitter.get_node()
-
-    local shared_source_nodes =
-        source_node_snapshot.new(
-            root_node,
-            nested_profile_options(
-                profile_token,
-                "context.source_nodes"
-            )
-        )
 
     local scopes_phase =
         profile_begin(

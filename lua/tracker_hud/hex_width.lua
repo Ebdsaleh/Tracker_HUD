@@ -222,6 +222,12 @@ function M.refresh_buffer(bufnr, config, winid)
 
     M.clear_buffer(bufnr)
 
+    -- Source decoration must not bypass the pre-parser input envelope,
+    -- including when invoked by a colorscheme/presentation change.
+    if not require("tracker_hud.analysis_envelope").check_source(bufnr) then
+        return false
+    end
+
     if not visual_language.hex_width_source_coloring_enabled(config) then
         return true
     end

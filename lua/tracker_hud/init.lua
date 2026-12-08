@@ -223,11 +223,11 @@ local function update_hud(event_args)
                 "hex"
             )
 
-        hex_width.refresh_buffer(
-            bufnr,
-            config,
-            winid
-        )
+        if current_context.unavailable then
+            hex_width.clear_buffer(bufnr)
+        else
+            hex_width.refresh_buffer(bufnr, config, winid)
+        end
 
         analysis_profile.end_phase(
             profile_token,

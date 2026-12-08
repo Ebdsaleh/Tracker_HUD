@@ -4,6 +4,7 @@
 -- Tree-sitter node objects must never escape into persistent cross-refresh caches.
 
 local M = {}
+local limits = require("tracker_hud.analysis_envelope").limits()
 
 
 local function profile_counter(snapshot, suffix, delta)
@@ -43,9 +44,11 @@ local function node_is_missing(node)
 end
 
 
-local function walk(node, snapshot)
-    if not node then
-        return
+local function walk(node, snapshot, depth)
+    if not node then return true end
+    if depth > limits.depth then return false, "AST depth limit (" .. limits.depth .. ")" end
+    if snapshot.node_count >= limits.nodes then
+        return false, "AST node count limit (" .. limits.nodes .. ")"
     end
 
     snapshot.node_count =
@@ -87,8 +90,10 @@ local function walk(node, snapshot)
     end
 
     for child in node:iter_children() do
-        walk(child, snapshot)
+        local ok, reason = walk(child, snapshot, depth + 1)
+        if not ok then return false, reason end
     end
+    return true
 end
 
 
@@ -99,11 +104,10 @@ local function ensure_built(snapshot)
         return nil
     end
 
+    if snapshot.rejected then return nil, snapshot.rejected end
     if snapshot.built == true then
         return snapshot
     end
-
-    snapshot.built = true
 
     profile_counter(
         snapshot,
@@ -111,10 +115,7 @@ local function ensure_built(snapshot)
         1
     )
 
-    walk(
-        snapshot.root_node,
-        snapshot
-    )
+    local ok, reason = walk(snapshot.root_node, snapshot, 1)
 
     profile_counter(
         snapshot,
@@ -122,9 +123,26 @@ local function ensure_built(snapshot)
         snapshot.node_count
     )
 
+    if not ok then
+        -- Never expose a partially admitted tree or permit recursive fallback.
+        snapshot.rejected = reason
+        snapshot.nodes, snapshot.by_type, snapshot.syntax_candidates = {}, {}, {}
+        return nil, reason
+    end
+    snapshot.built = true
     return snapshot
 end
 
+function M.admit(snapshot)
+    local built, reason = ensure_built(snapshot)
+    return built ~= nil, reason or (not built and "AST unavailable" or nil)
+end
+
+local function require_complete(snapshot)
+    local built, reason = ensure_built(snapshot)
+    if reason then error(reason, 0) end
+    return built
+end
 
 function M.new(root_node, profile_opts)
     if not root_node then
@@ -154,7 +172,7 @@ function M.nodes_by_type(snapshot, node_type)
     end
 
     snapshot =
-        ensure_built(snapshot)
+        require_complete(snapshot)
 
     if not snapshot then
         return nil
@@ -167,7 +185,7 @@ end
 
 function M.syntax_candidates(snapshot)
     snapshot =
-        ensure_built(snapshot)
+        require_complete(snapshot)
 
     if not snapshot then
         return nil
