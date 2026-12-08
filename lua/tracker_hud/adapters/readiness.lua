@@ -181,7 +181,19 @@ function M.inspect(bufnr)
                 or message:find("unavailable", 1, true) then
                 result.parser_error_kind = "missing_parser"
             else
-                result.parser_error_kind = "parser_load_failed"
+                -- get_parser can hide a missing library behind its generic
+                -- "Parser could not be created" message. Distinguish an
+                -- absent runtime candidate from an existing library that
+                -- failed to load; do not infer ABI incompatibility.
+                local searched, candidates = pcall(vim.api.nvim_get_runtime_file,
+                    "parser/" .. language .. ".*", true)
+                local checked, loaded = pcall(vim._ts_has_language, language)
+                if language:match("^[%w_]+$") and searched and #candidates == 0
+                    and checked and loaded == false then
+                    result.parser_error_kind = "missing_parser"
+                else
+                    result.parser_error_kind = "parser_load_failed"
+                end
             end
         end
 

@@ -91,7 +91,11 @@ local function check_parsers(label, roots, clean_site)
         local trusted=false
         for _,root in ipairs(roots) do if inside(selected,root) then trusted=true end end
         assert(trusted,"parser outside selected trusted roots: "..selected)
-        if clean_site then assert(inside(selected,clean_site),"clean profile parser fallback: "..lang) end
+        if clean_site then
+            local expected=join(clean_site,"parser",lang..".so")
+            assert(inside(selected,clean_site) and canonical(selected)==canonical(expected),
+                "clean profile parser fallback: "..lang)
+        end
         assert(not vim._ts_has_language(lang),"parser preloaded; cannot establish selected origin: "..lang)
         local hash=sha256(selected)
         local added,err=vim.treesitter.language.add(lang,{path=selected})
@@ -119,7 +123,10 @@ local function check_parsers(label, roots, clean_site)
     local missing=api.nvim_create_buf(false,false)
     vim.bo[missing].filetype="trackerhud_absent_grammar_zzzz"
     local status=readiness.inspect(missing)
-    assert(not status.ready and not status.parser_available and not status.root_available)
+    assert(not status.ready and not status.parser_available and not status.root_available
+        and status.parser_error_kind=="missing_parser"
+        and readiness.message(status):find("missing_parser",1,true),
+        "missing grammar not diagnosed: "..tostring(status.parser_error_kind))
     emit(label.."-missing",{reason=status.parser_error,kind=status.parser_error_kind})
     api.nvim_buf_delete(missing,{force=true})
     local incompatible=api.nvim_create_buf(false,false)
@@ -140,10 +147,16 @@ local function run()
     local repo=vim.fn.getcwd()
     local child=vim.env.TRACKER_HUD_PROVENANCE_CHILD
     if child=="1" then
-        local scratch=assert(vim.env.TRACKER_HUD_PROVENANCE_ROOT)
+        -- Resolve Windows short names before constructing the install path.
+        -- Create the parser directory before registering this runtime root:
+        -- Neovim can cache runtime search paths before the installer writes
+        -- any libraries. Do not infer file existence from installer success.
+        local scratch=vim.fs.normalize(assert(uv.fs_realpath(
+            assert(vim.env.TRACKER_HUD_PROVENANCE_ROOT))))
         local manager=assert(vim.env.TRACKER_HUD_PROVENANCE_MANAGER)
         local site=join(scratch,"site")
-        vim.fn.mkdir(site,"p")
+        vim.fn.mkdir(join(site,"parser"),"p")
+        site=vim.fs.normalize(assert(uv.fs_realpath(site)))
         -- Ensure the manager will not touch the real user's cache or install directory.
         vim.fn.mkdir(vim.fn.stdpath("cache"),"p")
         assert(inside(vim.fn.stdpath("cache"),scratch),"cache outside disposable profile")
@@ -168,9 +181,41 @@ local function run()
         verify_python_tag()
         local ts=require("nvim-treesitter")
         ts.setup({install_dir=site})
+        local manager_config=require("nvim-treesitter.config")
+        local parser_dir=manager_config.get_install_dir("parser")
+        local info_dir=manager_config.get_install_dir("parser-info")
+        assert(canonical(parser_dir)==canonical(join(site,"parser"))
+            and inside(info_dir,site),"manager install directory escaped disposable site")
+        emit("clean-install-paths",{site=site,parser_dir=parser_dir,info_dir=info_dir,
+            runtimepath=api.nvim_list_runtime_paths()})
         assert(ts.install(langs,{max_jobs=2,summary=true}):wait(300000),
             "clean parser installation failed")
         verify_python_tag()
+        for _,lang in ipairs(langs) do
+            local path=join(parser_dir,lang..".so")
+            local stat=uv.fs_stat(path)
+            assert(stat and stat.type=="file" and stat.size>0 and inside(path,site),
+                "installer reported success but parser file missing/invalid: "..path)
+            local rev=revision_file(path,lang)
+            assert(rev==pins[lang][1],"fresh parser revision marker mismatch: "..lang)
+            emit("clean-installed-file",{language=lang,path=path,bytes=stat.size,
+                revision=rev,sha256=sha256(path)})
+        end
+        -- Rebuild the runtime search path after files exist, using the
+        -- list setter (not a hand-built option string). Preserve the
+        -- original requirement: normal runtimepath discovery must select
+        -- the fresh library, never a normal-profile/bundled fallback.
+        vim.opt.runtimepath={repo,manager,vim.env.VIMRUNTIME}
+        vim.opt.runtimepath={site,repo,manager,vim.env.VIMRUNTIME}
+        emit("clean-runtimepath",{paths=api.nvim_list_runtime_paths()})
+        for _,lang in ipairs(langs) do
+            local candidates=api.nvim_get_runtime_file("parser/"..lang..".*",true)
+            emit("clean-discovery",{language=lang,candidates=candidates,
+                expected=join(parser_dir,lang..".so")})
+            assert(candidates[1] and canonical(candidates[1])==
+                canonical(join(parser_dir,lang..".so")),
+                "fresh installed parser not first in runtimepath: "..lang)
+        end
         check_parsers("clean",{site},site)
         print("PASS THUD-SEC-002 clean trusted-profile install and five parser controls")
         return
@@ -198,6 +243,7 @@ local function run()
     check_parsers("native",roots)
     local scratch=vim.fn.tempname()
     assert(vim.fn.mkdir(scratch,"p")==1,"cannot create disposable profile")
+    scratch=vim.fs.normalize(assert(uv.fs_realpath(scratch)))
     print("OBSERVED THUD-SEC-002 clean-profile scratch="..scratch)
     local result=vim.system({vim.v.progpath,"--headless","-u","NONE","-i","NONE",
         "-c","lua dofile('tests/dependency_provenance_smoke.lua')","-c","qa!"},
@@ -210,7 +256,7 @@ local function run()
     print(result.stderr or "")
     assert(result.code==0 and ((result.stdout or "")..(result.stderr or "")):
         find("PASS THUD-SEC-002 clean trusted-profile install and five parser controls",1,true),
-        "clean profile failed; disposable evidence retained at "..scratch)
+        "clean profile failed; scratch path (may be removed by Neovim on exit): "..scratch)
     assert(vim.fn.delete(scratch,"rf")==0,"clean profile cleanup failed: "..scratch)
     print("PASS Tracker_HUD THUD-SEC-002 dependency provenance smoke")
 end
