@@ -252,6 +252,72 @@ local function run()
     expect(#recovered.live == 2, "parse-recovery: unexpected model facts")
     assert(#problems == 0, "THUD-QA-001 additional syntax-boundary mismatches: " .. #problems)
     print("PASS THUD-QA-001 continuation, comparison, unterminated string and parse recovery controls")
+    -- QA-001-A: the historical oracle above is unchanged. Exercise actual
+    -- statement-position assignment/call shapes, method/direct-write state,
+    -- same-row rejection, comments, and focused public API parity.
+    local statements = open({
+        "class Real:",
+        "    def __init__(self):",
+        "        self.value = 1",
+        "    def update(self, value):",
+        "        self.value = value",
+        "thing = Real()",
+        "thing.update(7)",
+        "thing.update(9); thing.update(10)",
+        "# thing.update(999)",
+        "thing.value = 8",
+        "sentinel = 1",
+    })
+    local root = assert(vim.treesitter.get_parser(statements, "python"):parse()[1]):root()
+    local shapes = {}
+    for child in root:iter_children() do
+        local row = child:range()
+        if child:named() and (row == 5 or row == 6 or row == 9) then
+            local shape = child:type()
+            if shape == "expression_statement" and child:named_child_count() == 1 then
+                shape = shape .. "(" .. child:named_child(0):type() .. ")"
+            end
+            shapes[row] = shape
+        end
+    end
+    assert(shapes[5] == "assignment" or shapes[5] == "expression_statement(assignment)",
+        "QA-001-A unexpected constructor statement shape")
+    assert(shapes[6] == "call" or shapes[6] == "expression_statement(call)",
+        "QA-001-A unexpected call statement shape")
+    assert(shapes[9] == "assignment" or shapes[9] == "expression_statement(assignment)",
+        "QA-001-A unexpected direct-write statement shape")
+    print("OBSERVED QA-001-A grammar constructor=" .. shapes[5] ..
+        " method=" .. shapes[6] .. " write=" .. shapes[9])
+    local context_api = require("tracker_hud.context")
+    local function verify_statement_state(line, value)
+        local label = "QA-001-A statement-state@" .. line
+        local result = check(statements, line, label)
+        exact(result, "event:python:data_model:class:Real", 1, label)
+        exact(result, "event:python:object:thing", 6, label)
+        local direct = assert(context_api.get_cursor_context(statements, config))
+        expect(not direct.unavailable and direct.cursor.line == line and direct.cursor.column == 1
+            and vim.deep_equal(model_events(direct.events), result.live),
+            label .. ": focused API/live mismatch")
+        for _, records in ipairs({ result.live, result.recorded }) do
+            local state_matches = 0
+            for _, event in ipairs(records) do
+                if event.id == "event:python:object:thing" then
+                    for _, operand in ipairs(event.metadata.operands or {}) do
+                        if operand.text == "value = " .. value then
+                            state_matches = state_matches + 1
+                        end
+                    end
+                end
+            end
+            expect(state_matches == 1, label .. ": missing or wrong current field state " .. value)
+        end
+    end
+    verify_statement_state(7, "7")
+    verify_statement_state(9, "7")
+    verify_statement_state(10, "8")
+    verify_statement_state(6, "1")
+    assert(#problems == 0, "QA-001-A statement-shape regressions: " .. #problems)
+    print("PASS QA-001-A direct/wrapped statement shape, state, boundaries and API parity")
     print("PASS Tracker_HUD THUD-QA-001 Python inert Events smoke")
 end
 local ok, err = xpcall(run, debug.traceback)

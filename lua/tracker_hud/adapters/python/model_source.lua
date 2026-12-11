@@ -67,6 +67,11 @@ local function project(root, source)
                 end
             elseif kind == "decorator" or kind == "return_statement" then
                 single_line(row, er, ec, raw)
+            elseif kind == "assignment" or kind == "call" then
+                -- Some supported Python grammars expose statement-position
+                -- assignments and calls directly, without an expression wrapper.
+                -- Keep the same row/suffix guards; never descend into expressions.
+                single_line(row, er, ec, raw)
             elseif kind == "expression_statement" and node:named_child_count() == 1 then
                 local child = node:named_child(0)
                 if child and (child:type() == "assignment" or child:type() == "call") then
