@@ -18,10 +18,15 @@ local function run()
     local sha=vim.trim(git.stdout)
     local good=join(scratch,"report.txt")
     write(good,"OLD REPORT - MUST NOT BE NEW EVIDENCE\n")
+    local invocations = 0
     local function invoke(dest)
+        invocations = invocations + 1
+        local invocation_temp = join(scratch, "invocation-" .. tostring(invocations))
+        assert(vim.fn.mkdir(invocation_temp, "p") == 1,
+            "cannot reserve isolated CMD temporary directory")
         local result=vim.system({"cmd.exe","/d","/c","call tracker_profile.bat && echo CH06_CHAIN_CONTINUED"},
             {cwd=repo,text=true,env={TRACKER_HUD_PROFILE_DESTINATION=dest,
-                TEMP=scratch,TMP=scratch}}):wait(120000)
+                TEMP=invocation_temp,TMP=invocation_temp}}):wait(120000)
         local output=(result.stdout or "").."\n"..(result.stderr or "")
         return result.code,output
     end

@@ -6,12 +6,10 @@ rem THUD-QA-006 native cumulative gate. Stage before testing; uniquely publish
 rem only after the separate test verdict and verified destination readback.
 rem Each new regression stays at the END of the registration list.
 set "TRACKER_HUD_RUN_ID=%RANDOM%_%RANDOM%_%RANDOM%"
-set "TRACKER_HUD_STAGE_DIR=%TEMP%\trackerHUD_test_stage_%TRACKER_HUD_RUN_ID%"
-set "TRACKER_HUD_STAGE=%TRACKER_HUD_STAGE_DIR%\trackerHUD_test_results.txt"
-set "TRACKER_HUD_TEMP=%TRACKER_HUD_STAGE_DIR%\test_output.txt"
-set "TRACKER_HUD_REPORT_ROOT=%USERPROFILE%\Desktop\TrackerHUD_test_runs"
-set "TRACKER_HUD_RUN_DIR=%TRACKER_HUD_REPORT_ROOT%\run_%TRACKER_HUD_RUN_ID%"
-set "TRACKER_HUD_RESULTS=%TRACKER_HUD_RUN_DIR%\trackerHUD_test_results.txt"
+set "TRACKER_HUD_REPORT_ROOT=%USERPROFILE%\Desktop\TrackerHUD_Test_Results"
+set "TRACKER_HUD_STAGE=%TRACKER_HUD_REPORT_ROOT%\trackerHUD_test_results_%TRACKER_HUD_RUN_ID%_IN_PROGRESS.txt"
+set "TRACKER_HUD_TEMP=%TRACKER_HUD_REPORT_ROOT%\trackerHUD_test_output_%TRACKER_HUD_RUN_ID%.txt"
+set "TRACKER_HUD_RESULTS=%TRACKER_HUD_REPORT_ROOT%\trackerHUD_test_results_%TRACKER_HUD_RUN_ID%.txt"
 set "TRACKER_HUD_TEST_VERDICT=NOT_RUN"
 set "TRACKER_HUD_PUBLISH_VERDICT=NOT_PUBLISHED"
 set "TRACKER_HUD_FAILURE_STAGE=initialisation"
@@ -21,9 +19,18 @@ set "TRACKER_HUD_FINAL_EXIT=2"
 pushd "%~dp0.."
 if errorlevel 1 goto :initial_failure
 set "TRACKER_HUD_PUSHED=1"
-if exist "%TRACKER_HUD_STAGE_DIR%" goto :initial_failure
-mkdir "%TRACKER_HUD_STAGE_DIR%" 2>nul
-if errorlevel 1 goto :initial_failure
+rem Never hide cumulative results in AppData or Temp. Ensure a visible
+rem Desktop location exists and is writable before starting the workload.
+set "TRACKER_HUD_FAILURE_STAGE=visible Desktop directory validation"
+if not exist "%USERPROFILE%\Desktop\." mkdir "%USERPROFILE%\Desktop" 2>nul
+if not exist "%USERPROFILE%\Desktop\." goto :initial_failure
+if not exist "%TRACKER_HUD_REPORT_ROOT%\." mkdir "%TRACKER_HUD_REPORT_ROOT%" 2>nul
+if not exist "%TRACKER_HUD_REPORT_ROOT%\." goto :initial_failure
+set "TRACKER_HUD_FAILURE_STAGE=unique visible evidence filename reservation"
+if exist "%TRACKER_HUD_STAGE%" goto :initial_failure
+if exist "%TRACKER_HUD_TEMP%" goto :initial_failure
+if exist "%TRACKER_HUD_RESULTS%" goto :initial_failure
+set "TRACKER_HUD_FAILURE_STAGE=transcript staging"
 > "%TRACKER_HUD_STAGE%" echo [Tracker_HUD] Cumulative run started: %DATE% %TIME%
 if errorlevel 1 goto :append_failure
 >> "%TRACKER_HUD_STAGE%" echo [Tracker_HUD] Unique run ID: %TRACKER_HUD_RUN_ID%
@@ -752,7 +759,7 @@ rem Recheck source after all tests, before announcing computation GREEN.
 call :source_identity
 if errorlevel 1 goto :identity_failure
 set "TRACKER_HUD_TEST_VERDICT=GREEN"
->> "%TRACKER_HUD_STAGE%" echo [TEST GREEN] Tracker_HUD test computation passed: 351/351
+>> "%TRACKER_HUD_STAGE%" cmd /d /c echo [TEST GREEN] Tracker_HUD test computation passed: 351/351
 if errorlevel 1 goto :append_failure
 goto :publish
 
@@ -760,27 +767,23 @@ goto :publish
 if "%errorlevel%"=="90" goto :append_failure
 set "TRACKER_HUD_TEST_VERDICT=RED"
 set "TRACKER_HUD_FAILURE_STAGE=Neovim test execution"
->> "%TRACKER_HUD_STAGE%" echo [TEST RED] Tracker_HUD test computation stopped on a failing registration.
+>> "%TRACKER_HUD_STAGE%" cmd /d /c echo [TEST RED] Tracker_HUD test computation stopped on a failing registration.
 if errorlevel 1 goto :append_failure
 goto :publish
 
 :identity_failure
 set "TRACKER_HUD_TEST_VERDICT=RED"
 set "TRACKER_HUD_FAILURE_STAGE=actual working/installed source identity"
->> "%TRACKER_HUD_STAGE%" echo [TEST RED] Actual working/installed SHA or clean status failed verification.
+>> "%TRACKER_HUD_STAGE%" cmd /d /c echo [TEST RED] Actual working/installed SHA or clean status failed verification.
 if errorlevel 1 goto :append_failure
 goto :publish
 
 :publish
-rem Exclusive per-run directory; legacy desktop files are never overwritten.
-set "TRACKER_HUD_FAILURE_STAGE=report root validation"
-if not exist "%USERPROFILE%\Desktop\." goto :publication_failure
-if not exist "%TRACKER_HUD_REPORT_ROOT%\." mkdir "%TRACKER_HUD_REPORT_ROOT%" 2>nul
+rem Destination was created and validated before the test workload.
+rem No nested run folders or fixed-filename overwrite.
+set "TRACKER_HUD_FAILURE_STAGE=visible publication location validation"
 if not exist "%TRACKER_HUD_REPORT_ROOT%\." goto :publication_failure
-set "TRACKER_HUD_FAILURE_STAGE=unique destination reservation"
-if exist "%TRACKER_HUD_RUN_DIR%" goto :publication_failure
-mkdir "%TRACKER_HUD_RUN_DIR%" 2>nul
-if errorlevel 1 goto :publication_failure
+if exist "%TRACKER_HUD_RESULTS%" goto :publication_failure
 set "TRACKER_HUD_FAILURE_STAGE=checked publication and readback"
 call "%~dp0report_publish.bat" "%TRACKER_HUD_STAGE%" "%TRACKER_HUD_RESULTS%"
 if errorlevel 1 goto :publication_failure
@@ -795,7 +798,6 @@ echo [TEST %TRACKER_HUD_TEST_VERDICT%] Separate computation verdict.
 rem Delete recovery bytes only after the published file matched exactly.
 del /q "%TRACKER_HUD_TEMP%" >nul 2>&1
 del /q "%TRACKER_HUD_STAGE%" >nul 2>&1
-rmdir "%TRACKER_HUD_STAGE_DIR%" >nul 2>&1
 goto :finish
 
 :append_failure
@@ -803,7 +805,7 @@ set "TRACKER_HUD_FAILURE_STAGE=transcript write or append"
 goto :publication_failure
 
 :initial_failure
-set "TRACKER_HUD_FAILURE_STAGE=working directory or recovery staging"
+rem Preserve the actual preflight failure stage; no misleading generic label.
 goto :publication_failure
 
 :publication_failure
@@ -811,8 +813,8 @@ set "TRACKER_HUD_PUBLISH_VERDICT=RED"
 set "TRACKER_HUD_FINAL_EXIT=2"
 echo [EVIDENCE RED] Tracker_HUD publication failed at %TRACKER_HUD_FAILURE_STAGE%.
 echo [EVIDENCE RED] Intended destination is not verified: "%TRACKER_HUD_RESULTS%"
-if exist "%TRACKER_HUD_STAGE%" echo Recoverable transcript: "%TRACKER_HUD_STAGE%"
-if exist "%TRACKER_HUD_TEMP%" echo Recoverable last test output: "%TRACKER_HUD_TEMP%"
+if exist "%TRACKER_HUD_STAGE%" echo Visible recoverable transcript: "%TRACKER_HUD_STAGE%"
+if exist "%TRACKER_HUD_TEMP%" echo Visible last test output: "%TRACKER_HUD_TEMP%"
 goto :finish
 
 :source_identity

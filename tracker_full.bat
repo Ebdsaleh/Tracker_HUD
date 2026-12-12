@@ -12,7 +12,7 @@ rem   2. headless Lazy sync        (visible)
 rem   3. cumulative test suite     (silent console; Desktop transcript)
 rem
 rem Test transcript:
-rem   %USERPROFILE%\Desktop\TrackerHUD_test_runs\run_<id>\trackerHUD_test_results.txt
+rem   %USERPROFILE%\Desktop\TrackerHUD_Test_Results\trackerHUD_test_results_<id>.txt
 
 rem ANSI foreground only; reset after each status line.
 rem The literal ESC below avoids a helper process or global console changes.
@@ -45,7 +45,7 @@ echo.
 echo [Tracker_HUD] 3/3 Cumulative tests
 echo -----------------------------------
 echo %TRACKER_HUD_ORANGE%Running tests silently...%TRACKER_HUD_RESET%
-echo %TRACKER_HUD_ORANGE%Reports: %USERPROFILE%\Desktop\TrackerHUD_test_runs\run_*\trackerHUD_test_results.txt%TRACKER_HUD_RESET%
+echo %TRACKER_HUD_ORANGE%Visible reports: %USERPROFILE%\Desktop\TrackerHUD_Test_Results%TRACKER_HUD_RESET%
 
 set "TRACKER_HUD_LAST_RESULTS="
 set "TRACKER_HUD_LAST_RECOVERY="
@@ -83,6 +83,6 @@ echo Evidence-publication verdict: %TRACKER_HUD_LAST_PUBLISH_VERDICT%
 echo Failure checkpoint: %TRACKER_HUD_LAST_FAILURE%
 if "%TRACKER_HUD_LAST_PUBLISH_VERDICT%"=="GREEN" echo Verified report: "%TRACKER_HUD_LAST_RESULTS%"
 if not "%TRACKER_HUD_LAST_PUBLISH_VERDICT%"=="GREEN" echo Intended destination (unverified): "%TRACKER_HUD_LAST_RESULTS%"
-if not "%TRACKER_HUD_LAST_PUBLISH_VERDICT%"=="GREEN" echo Recoverable original: "%TRACKER_HUD_LAST_RECOVERY%"
+if not "%TRACKER_HUD_LAST_PUBLISH_VERDICT%"=="GREEN" echo Visible recoverable transcript: "%TRACKER_HUD_LAST_RECOVERY%"
 popd
 exit /b %TRACKER_HUD_EXIT%
