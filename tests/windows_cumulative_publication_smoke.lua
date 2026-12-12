@@ -19,11 +19,23 @@ local function run()
         assert(f:write(bytes))
         assert(f:close())
     end
+    local publisher = join(repo, "tests", "report_publish.bat"):gsub("/", "\\")
+    local launches = 0
     local function invoke(stage, dest)
-        local cmd = 'call tests\\report_publish.bat "' .. stage:gsub("/", "\\") ..
-            '" "' .. dest:gsub("/", "\\") .. '" && echo QA006_CHAIN_CONTINUED'
-        local result = vim.system({ "cmd.exe", "/d", "/c", cmd },
-            { cwd = repo, text = true, env = { TEMP = scratch, TMP = scratch } }):wait(30000)
+        -- Windows command-line argument quoting is not CMD script quoting.
+        -- Feeding a quote-bearing full command through libuv argv + cmd /c
+        -- made literal quote characters reach the publisher's %%~1/%%~2.
+        -- Each disposable launcher lets CMD parse the trusted paths once.
+        launches = launches + 1
+        local launcher_name = ("qa006_control_%02d.cmd"):format(launches)
+        local launcher = join(scratch, launcher_name)
+        write(launcher,
+            '@echo off\r\ncall "' .. publisher .. '" "' ..
+            stage:gsub("/", "\\") .. '" "' ..
+            dest:gsub("/", "\\") .. '" && echo QA006_CHAIN_CONTINUED\r\n' ..
+            'exit /b %errorlevel%\r\n')
+        local result = vim.system({ "cmd.exe", "/d", "/c", launcher_name },
+            { cwd = scratch, text = true, env = { TEMP = scratch, TMP = scratch } }):wait(30000)
         return result.code, (result.stdout or "") .. "\n" .. (result.stderr or "")
     end
     local git = vim.system({ "git", "rev-parse", "HEAD" }, { text = true, cwd = repo }):wait(30000)
