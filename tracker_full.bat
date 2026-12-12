@@ -12,7 +12,7 @@ rem   2. headless Lazy sync        (visible)
 rem   3. cumulative test suite     (silent console; Desktop transcript)
 rem
 rem Test transcript:
-rem   %USERPROFILE%\Desktop\trackerHUD_test_results.txt
+rem   %USERPROFILE%\Desktop\TrackerHUD_test_runs\run_<id>\trackerHUD_test_results.txt
 
 rem ANSI foreground only; reset after each status line.
 rem The literal ESC below avoids a helper process or global console changes.
@@ -45,15 +45,20 @@ echo.
 echo [Tracker_HUD] 3/3 Cumulative tests
 echo -----------------------------------
 echo %TRACKER_HUD_ORANGE%Running tests silently...%TRACKER_HUD_RESET%
-echo %TRACKER_HUD_ORANGE%Results: %USERPROFILE%\Desktop\trackerHUD_test_results.txt%TRACKER_HUD_RESET%
+echo %TRACKER_HUD_ORANGE%Reports: %USERPROFILE%\Desktop\TrackerHUD_test_runs\run_*\trackerHUD_test_results.txt%TRACKER_HUD_RESET%
 
+set "TRACKER_HUD_LAST_RESULTS="
+set "TRACKER_HUD_LAST_RECOVERY="
+set "TRACKER_HUD_LAST_FAILURE="
+set "TRACKER_HUD_LAST_TEST_VERDICT="
+set "TRACKER_HUD_LAST_PUBLISH_VERDICT="
 call tests\run_tests.bat >nul 2>&1
 set "TRACKER_HUD_EXIT=%errorlevel%"
 if not "%TRACKER_HUD_EXIT%"=="0" goto :test_fail
 
 echo.
-echo %TRACKER_HUD_GREEN%[GREEN] Tracker_HUD full gate passed.%TRACKER_HUD_RESET%
-echo %TRACKER_HUD_GREEN%Test results: %USERPROFILE%\Desktop\trackerHUD_test_results.txt%TRACKER_HUD_RESET%
+echo %TRACKER_HUD_GREEN%[GREEN] Tracker_HUD full gate passed: computation and verified publication.%TRACKER_HUD_RESET%
+echo %TRACKER_HUD_GREEN%Verified report: "%TRACKER_HUD_LAST_RESULTS%"%TRACKER_HUD_RESET%
 
 popd
 exit /b 0
@@ -72,7 +77,12 @@ exit /b %TRACKER_HUD_EXIT%
 
 :test_fail
 echo.
-echo [RED] Tracker_HUD cumulative tests failed.
-echo Inspect: %USERPROFILE%\Desktop\trackerHUD_test_results.txt
+echo [RED] Tracker_HUD full gate failed. Exit code: %TRACKER_HUD_EXIT%
+echo Test verdict: %TRACKER_HUD_LAST_TEST_VERDICT%
+echo Evidence-publication verdict: %TRACKER_HUD_LAST_PUBLISH_VERDICT%
+echo Failure checkpoint: %TRACKER_HUD_LAST_FAILURE%
+if "%TRACKER_HUD_LAST_PUBLISH_VERDICT%"=="GREEN" echo Verified report: "%TRACKER_HUD_LAST_RESULTS%"
+if not "%TRACKER_HUD_LAST_PUBLISH_VERDICT%"=="GREEN" echo Intended destination (unverified): "%TRACKER_HUD_LAST_RESULTS%"
+if not "%TRACKER_HUD_LAST_PUBLISH_VERDICT%"=="GREEN" echo Recoverable original: "%TRACKER_HUD_LAST_RECOVERY%"
 popd
 exit /b %TRACKER_HUD_EXIT%

@@ -2,42 +2,46 @@
 setlocal EnableExtensions DisableDelayedExpansion
 set "ERRORLEVEL="
 
-rem Tracker_HUD cumulative ERIDU test runner.
-rem Run from anywhere; the script changes to the repository root.
-rem
-rem Results are shown in the console and overwritten on each run at:
-rem   %USERPROFILE%\Desktop\trackerHUD_test_results.txt
-rem
-rem MAINTENANCE RULE:
-rem   Append each tranche's new tests to the END of the call list below.
-rem   Preserve -u NONE for pure tests and normal Neovim for parser-backed tests.
-rem   This runner is fail-fast: the first RED test stops the suite.
-
-set "TRACKER_HUD_RESULTS=%USERPROFILE%\Desktop\trackerHUD_test_results.txt"
-set "TRACKER_HUD_TEMP=%TEMP%\trackerHUD_test_output_%RANDOM%_%RANDOM%.txt"
-
-if not exist "%USERPROFILE%\Desktop" (
-    echo [FAIL] Desktop directory not found: "%USERPROFILE%\Desktop"
-    exit /b 1
-)
-
-> "%TRACKER_HUD_RESULTS%" echo [Tracker_HUD] Test run started: %DATE% %TIME%
->> "%TRACKER_HUD_RESULTS%" echo [Tracker_HUD] Results file: %TRACKER_HUD_RESULTS%
->> "%TRACKER_HUD_RESULTS%" echo.
-
-echo [Tracker_HUD] Results will be written to:
-echo   %TRACKER_HUD_RESULTS%
-echo.
+rem THUD-QA-006 native cumulative gate. Stage before testing; uniquely publish
+rem only after the separate test verdict and verified destination readback.
+rem Each new regression stays at the END of the registration list.
+set "TRACKER_HUD_RUN_ID=%RANDOM%_%RANDOM%_%RANDOM%"
+set "TRACKER_HUD_STAGE_DIR=%TEMP%\trackerHUD_test_stage_%TRACKER_HUD_RUN_ID%"
+set "TRACKER_HUD_STAGE=%TRACKER_HUD_STAGE_DIR%\trackerHUD_test_results.txt"
+set "TRACKER_HUD_TEMP=%TRACKER_HUD_STAGE_DIR%\test_output.txt"
+set "TRACKER_HUD_REPORT_ROOT=%USERPROFILE%\Desktop\TrackerHUD_test_runs"
+set "TRACKER_HUD_RUN_DIR=%TRACKER_HUD_REPORT_ROOT%\run_%TRACKER_HUD_RUN_ID%"
+set "TRACKER_HUD_RESULTS=%TRACKER_HUD_RUN_DIR%\trackerHUD_test_results.txt"
+set "TRACKER_HUD_TEST_VERDICT=NOT_RUN"
+set "TRACKER_HUD_PUBLISH_VERDICT=NOT_PUBLISHED"
+set "TRACKER_HUD_FAILURE_STAGE=initialisation"
+set "TRACKER_HUD_PUSHED=0"
+set "TRACKER_HUD_FINAL_EXIT=2"
 
 pushd "%~dp0.."
-if errorlevel 1 (
-    echo [FAIL] Could not enter Tracker_HUD repository root.
-    exit /b 1
-)
+if errorlevel 1 goto :initial_failure
+set "TRACKER_HUD_PUSHED=1"
+if exist "%TRACKER_HUD_STAGE_DIR%" goto :initial_failure
+mkdir "%TRACKER_HUD_STAGE_DIR%" 2>nul
+if errorlevel 1 goto :initial_failure
+> "%TRACKER_HUD_STAGE%" echo [Tracker_HUD] Cumulative run started: %DATE% %TIME%
+if errorlevel 1 goto :append_failure
+>> "%TRACKER_HUD_STAGE%" echo [Tracker_HUD] Unique run ID: %TRACKER_HUD_RUN_ID%
+if errorlevel 1 goto :append_failure
+>> "%TRACKER_HUD_STAGE%" echo [Tracker_HUD] Test registrations: 351
+if errorlevel 1 goto :append_failure
+>> "%TRACKER_HUD_STAGE%" echo [Tracker_HUD] Test and evidence-publication verdicts are separate.
+if errorlevel 1 goto :append_failure
 
-echo [Tracker_HUD] Running 350 tests...
->> "%TRACKER_HUD_RESULTS%" echo [Tracker_HUD] Running 350 tests...
->> "%TRACKER_HUD_RESULTS%" echo.
+rem Real working/installed SHA from Neovim's actual data directory.
+call :source_identity
+if errorlevel 1 goto :identity_failure
+
+echo [Tracker_HUD] Running 351 tests...
+>> "%TRACKER_HUD_STAGE%" echo [Tracker_HUD] Running 351 tests...
+if errorlevel 1 goto :append_failure
+>> "%TRACKER_HUD_STAGE%" echo.
+if errorlevel 1 goto :append_failure
 
 call :run_none "tests/architecture_registry_smoke.lua"
 if errorlevel 1 goto :fail
@@ -740,42 +744,110 @@ if errorlevel 1 goto :fail
 call :run_none "tests/python_model_grammar_matrix_smoke.lua"
 if errorlevel 1 goto :fail
 
-echo [GREEN] Tracker_HUD test suite passed: 350/350
->> "%TRACKER_HUD_RESULTS%" echo [GREEN] Tracker_HUD test suite passed: 350/350
-echo.
-echo [Tracker_HUD] Results saved to:
-echo   %TRACKER_HUD_RESULTS%
+call :run_none "tests/windows_cumulative_publication_smoke.lua"
+if errorlevel 1 goto :fail
+
+:tests_success
+rem Recheck source after all tests, before announcing computation GREEN.
+call :source_identity
+if errorlevel 1 goto :identity_failure
+set "TRACKER_HUD_TEST_VERDICT=GREEN"
+>> "%TRACKER_HUD_STAGE%" echo [TEST GREEN] Tracker_HUD test computation passed: 351/351
+if errorlevel 1 goto :append_failure
+goto :publish
+
+:fail
+if "%errorlevel%"=="90" goto :append_failure
+set "TRACKER_HUD_TEST_VERDICT=RED"
+set "TRACKER_HUD_FAILURE_STAGE=Neovim test execution"
+>> "%TRACKER_HUD_STAGE%" echo [TEST RED] Tracker_HUD test computation stopped on a failing registration.
+if errorlevel 1 goto :append_failure
+goto :publish
+
+:identity_failure
+set "TRACKER_HUD_TEST_VERDICT=RED"
+set "TRACKER_HUD_FAILURE_STAGE=actual working/installed source identity"
+>> "%TRACKER_HUD_STAGE%" echo [TEST RED] Actual working/installed SHA or clean status failed verification.
+if errorlevel 1 goto :append_failure
+goto :publish
+
+:publish
+rem Exclusive per-run directory; legacy desktop files are never overwritten.
+set "TRACKER_HUD_FAILURE_STAGE=report root validation"
+if not exist "%USERPROFILE%\Desktop\." goto :publication_failure
+if not exist "%TRACKER_HUD_REPORT_ROOT%\." mkdir "%TRACKER_HUD_REPORT_ROOT%" 2>nul
+if not exist "%TRACKER_HUD_REPORT_ROOT%\." goto :publication_failure
+set "TRACKER_HUD_FAILURE_STAGE=unique destination reservation"
+if exist "%TRACKER_HUD_RUN_DIR%" goto :publication_failure
+mkdir "%TRACKER_HUD_RUN_DIR%" 2>nul
+if errorlevel 1 goto :publication_failure
+set "TRACKER_HUD_FAILURE_STAGE=checked publication and readback"
+call "%~dp0report_publish.bat" "%TRACKER_HUD_STAGE%" "%TRACKER_HUD_RESULTS%"
+if errorlevel 1 goto :publication_failure
+set "TRACKER_HUD_PUBLISH_VERDICT=GREEN"
+if "%TRACKER_HUD_TEST_VERDICT%"=="GREEN" (
+    set "TRACKER_HUD_FINAL_EXIT=0"
+) else (
+    set "TRACKER_HUD_FINAL_EXIT=1"
+)
+echo [EVIDENCE GREEN] Verified report: "%TRACKER_HUD_RESULTS%"
+echo [TEST %TRACKER_HUD_TEST_VERDICT%] Separate computation verdict.
+rem Delete recovery bytes only after the published file matched exactly.
 del /q "%TRACKER_HUD_TEMP%" >nul 2>&1
-popd
+del /q "%TRACKER_HUD_STAGE%" >nul 2>&1
+rmdir "%TRACKER_HUD_STAGE_DIR%" >nul 2>&1
+goto :finish
+
+:append_failure
+set "TRACKER_HUD_FAILURE_STAGE=transcript write or append"
+goto :publication_failure
+
+:initial_failure
+set "TRACKER_HUD_FAILURE_STAGE=working directory or recovery staging"
+goto :publication_failure
+
+:publication_failure
+set "TRACKER_HUD_PUBLISH_VERDICT=RED"
+set "TRACKER_HUD_FINAL_EXIT=2"
+echo [EVIDENCE RED] Tracker_HUD publication failed at %TRACKER_HUD_FAILURE_STAGE%.
+echo [EVIDENCE RED] Intended destination is not verified: "%TRACKER_HUD_RESULTS%"
+if exist "%TRACKER_HUD_STAGE%" echo Recoverable transcript: "%TRACKER_HUD_STAGE%"
+if exist "%TRACKER_HUD_TEMP%" echo Recoverable last test output: "%TRACKER_HUD_TEMP%"
+goto :finish
+
+:source_identity
+nvim --headless -u NONE -i NONE -c "lua dofile('tests/report_identity.lua')" -c "qa!" > "%TRACKER_HUD_TEMP%" 2>&1
+set "SOURCE_EXIT=%errorlevel%"
+type "%TRACKER_HUD_TEMP%"
+type "%TRACKER_HUD_TEMP%" >> "%TRACKER_HUD_STAGE%"
+if errorlevel 1 exit /b 90
+if not "%SOURCE_EXIT%"=="0" exit /b 1
 exit /b 0
 
 :run_none
 echo [TEST] %~1
->> "%TRACKER_HUD_RESULTS%" echo [TEST] %~1
+>> "%TRACKER_HUD_STAGE%" echo [TEST] %~1
+if errorlevel 1 exit /b 90
 nvim --headless -u NONE -c "lua local ok, err = pcall(vim.cmd, 'luafile ' .. vim.fn.fnameescape([[%~1]])); if not ok then io.stderr:write(tostring(err) .. string.char(10)); vim.cmd('cquit 1') end" -c "qa!" > "%TRACKER_HUD_TEMP%" 2>&1
 set "TEST_EXIT=%errorlevel%"
 type "%TRACKER_HUD_TEMP%"
-type "%TRACKER_HUD_TEMP%" >> "%TRACKER_HUD_RESULTS%"
-if not "%TEST_EXIT%"=="0" exit /b %TEST_EXIT%
+type "%TRACKER_HUD_TEMP%" >> "%TRACKER_HUD_STAGE%"
+if errorlevel 1 exit /b 90
+if not "%TEST_EXIT%"=="0" exit /b 1
 exit /b 0
 
 :run_config
 echo [TEST] %~1
->> "%TRACKER_HUD_RESULTS%" echo [TEST] %~1
+>> "%TRACKER_HUD_STAGE%" echo [TEST] %~1
+if errorlevel 1 exit /b 90
 nvim --headless -c "lua local ok, err = pcall(vim.cmd, 'luafile ' .. vim.fn.fnameescape([[%~1]])); if not ok then io.stderr:write(tostring(err) .. string.char(10)); vim.cmd('cquit 1') end" -c "qa!" > "%TRACKER_HUD_TEMP%" 2>&1
 set "TEST_EXIT=%errorlevel%"
 type "%TRACKER_HUD_TEMP%"
-type "%TRACKER_HUD_TEMP%" >> "%TRACKER_HUD_RESULTS%"
-if not "%TEST_EXIT%"=="0" exit /b %TEST_EXIT%
+type "%TRACKER_HUD_TEMP%" >> "%TRACKER_HUD_STAGE%"
+if errorlevel 1 exit /b 90
+if not "%TEST_EXIT%"=="0" exit /b 1
 exit /b 0
 
-:fail
-rem A failed registration must propagate nonzero even after reporting/cleanup.
-echo [RED] Tracker_HUD test suite stopped on failure.
->> "%TRACKER_HUD_RESULTS%" echo [RED] Tracker_HUD test suite stopped on failure.
-echo.
-echo [Tracker_HUD] Results saved to:
-echo   %TRACKER_HUD_RESULTS%
-del /q "%TRACKER_HUD_TEMP%" >nul 2>&1
-popd
-exit /b 1
+:finish
+if "%TRACKER_HUD_PUSHED%"=="1" popd
+endlocal & set "TRACKER_HUD_LAST_RESULTS=%TRACKER_HUD_RESULTS%" & set "TRACKER_HUD_LAST_RECOVERY=%TRACKER_HUD_STAGE%" & set "TRACKER_HUD_LAST_FAILURE=%TRACKER_HUD_FAILURE_STAGE%" & set "TRACKER_HUD_LAST_TEST_VERDICT=%TRACKER_HUD_TEST_VERDICT%" & set "TRACKER_HUD_LAST_PUBLISH_VERDICT=%TRACKER_HUD_PUBLISH_VERDICT%" & exit /b %TRACKER_HUD_FINAL_EXIT%
