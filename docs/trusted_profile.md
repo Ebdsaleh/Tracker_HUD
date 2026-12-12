@@ -6,6 +6,12 @@ TrackerHUD executes trusted Neovim runtimepath Lua adapters and loads native Tre
 
 The maintainer intentionally uses an unpinned, naturally updating Neovim/Lazy environment to experience TrackerHUD as an end user. `tracker_full.bat` must preserve ordinary Lazy synchronization; neither TrackerHUD nor its provenance fixture may downgrade, pin or change the user's configuration or installed dependencies to obtain GREEN. A changed historical revision is recorded, not itself a compatibility failure. Actual grammar, ABI, readiness, clean-install, source identity and regression failures remain failures. Trust-boundary checks are separate from historical version equality.
 
+## v0.9.2 bounded-alpha validation profile (2026-12-12)
+
+Audited **runtime code**: `2b4dd84a6b8cc606e4cfaf769332bcba494b5af1`, tree `0bc1e5156a813d5d20120e1481d64dbb4343938a`. Developer ERIDU Windows/Neovim 0.12.2 cumulative **351/351** reports clean matching working/installed revisions and a successful computation/publication message; a numeric outer process exit was not separately captured. Independent Linux regression passed **347/347** portable registrations on each pinned Python grammar (694 executions); native Windows CMD controls were reviewed but not independently rerun on Linux. This later documentation-only commit is not a fresh native or independent runtime test.
+
+The two audited Python grammar revisions were wrapped `293fdc02038ee2bf0e2e206711b69c90ac0d413f` and direct `26855eabccb19c6abf499fbc5b8dc7cc9ab8bc64`. Isolated real-parser tests leave the ordinary installed parser unchanged. These checks are bounded to two grammar shapes, not arbitrary future versions. The cumulative publisher writes to visible `%USERPROFILE%\Desktop\TrackerHUD_Test_Results` for **one trusted serial writer**, with no hostile-path, crash-durable or concurrent guarantee. See [v0.9.2 scope](v0.9.2_internal_alpha.md).
+
 ## Historical known-good starting profile (not a requirement)
 
 The ERIDU CH04 log at ea99500 records nvim-treesitter checkout 5cd21b87, resolved against the upstream Git object to `5cd21b87616e532f40c0dea11ec35b42e3301d17`. Neovim 0.12.2 is the historical validated version; the fresh native gate records the actual executable version, LuaJIT, binary SHA-256 and accepted ABI range. Do not infer actual binary provenance from the manager revision alone.

@@ -328,7 +328,7 @@ Shared availability supports dimension-owned inclusive ranges and explicit value
 
 ASM still uses `arch=` / `architecture` and internal variant machinery. Public `variant=` and `language=` selectors, additional ISA families, compiler dialect overlays and exhaustive out-of-standard diagnostics remain deferred. Do not silently reinterpret existing directives.
 
-See [adapter authoring](adapter_authoring.md) and [CH335 stabilisation assessment](alpha_candidate.md).
+See [adapter authoring](adapter_authoring.md), the [historical CH335 assessment](alpha_candidate.md), and [v0.9.2 bounded internal-alpha scope](v0.9.2_internal_alpha.md).
 
 ## Locked design rules
 

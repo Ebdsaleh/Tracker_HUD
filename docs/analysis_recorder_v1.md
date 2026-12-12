@@ -8,6 +8,10 @@ explicit line/word range recording. No automatic capture or upload is installed.
 
 **Pre-alpha status:** accepted at checkpoint 326 as recorded in the historical handoff, frozen during CH327–335 and retained at CH335 (343/343 at [c052115](https://github.com/Ebdsaleh/Tracker_HUD/commit/c05211574ca9582a49af7776d690abf044e8749b)). Proposed v0.9.1 changes no schema, limits, command or publication contract. Any scope expansion requires demonstrated necessity and maintainer approval. The documentation audit checked the current source limits and the original CH335 cumulative log, not a new native execution.
 
+## v0.9.2 bounded-alpha retention (2026-12-12)
+
+Recorder v1 remains **unchanged** in accepted audited code `2b4dd84a6b8cc606e4cfaf769332bcba494b5af1`. Developer native 351/351 and independent 347/347 per-grammar portable checks preserve the scoped source/Recorder parity; these are not newly executed physical Ctrl+C trials, universal cancellation guarantees or execution traces. Explicit trusted local export, exclusive filenames, size/sample bounds and no automatic upload remain. The proposed `v0.9.2` tag has not yet been created. See [milestone notes](v0.9.2_internal_alpha.md).
+
 ## Constructor
 
 `require("tracker_hud.analysis_snapshot").new(spec, opts)` returns an independent

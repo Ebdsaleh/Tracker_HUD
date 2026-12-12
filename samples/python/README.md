@@ -4,6 +4,10 @@ These samples are manual validation fixtures for the Python adapter.
 
 The Python adapter provides supported source structure, scope/member visibility and file-local Data Models observations, not runtime execution or linting. CH335 native fixtures cover ownership, binding visibility, annotation projection and model/panel/Recorder regressions.
 
+## v0.9.2 grammar-shape evidence boundary
+
+The accepted audited code `2b4dd84a6b8cc606e4cfaf769332bcba494b5af1` corrects Data Models/Events against two specific Tree-sitter Python grammars: wrapped `293fdc02038ee2bf0e2e206711b69c90ac0d413f` and direct `26855eabccb19c6abf499fbc5b8dc7cc9ab8bc64`. Disposable real-parser tests reproduce the historical omission, then check corrected model, source ownership and live/Recorder behavior without replacing the user's installed parser. This is not general grammar/runtime certification. See [v0.9.2 scope](../../docs/v0.9.2_internal_alpha.md).
+
 ## Requirements
 
 The Python filetype must have a Tree-sitter parser installed in Neovim. In compatible nvim-treesitter setups, install the parser if missing:

@@ -1,5 +1,7 @@
 # CH335 — Pre-alpha stabilisation assessment (alpha deferred)
 
+> **Historical assessment (7 December 2026).** The deferral below describes CH335/v0.9.1; the owner later accepted audited `2b4dd84` for a *bounded internal trial*. See [v0.9.2 pre-tag notes](v0.9.2_internal_alpha.md). This does not certify public release or full physical accessibility.
+
 This is an evidence and limitations statement, not a release announcement. The v0.9.0 tag remains the earlier pre-alpha boundary at `8df41c5d3571f2ae6e544573530ace4b1e520fd0`. Historical CH335 native-tested baseline: [c052115](https://github.com/Ebdsaleh/Tracker_HUD/commit/c05211574ca9582a49af7776d690abf044e8749b), documentation-only successor to CH334 fc8b75d. On 2026-12-07 the maintainer deferred alpha release and requested preparation for a v0.9.1 pre-alpha checkpoint. The original assessment's statement that no tag had yet been created was true at that pre-publication point; it is not the current tag state.
 
 ## Frozen tag and subsequent evidence (CH09 reconciliation)

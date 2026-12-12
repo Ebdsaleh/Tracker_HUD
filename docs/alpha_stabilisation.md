@@ -1,5 +1,7 @@
 # Alpha stabilisation — CH327–335
 
+> **Historical plan.** Its CH335 alpha deferral is not the later bounded internal-alpha acceptance of audited code `2b4dd84`. See the [v0.9.2 milestone](v0.9.2_internal_alpha.md); the tag remains owner-pending.
+
 **Outcome (2026-12-07):** CH327–334 accepted in defined automated scope; CH335 final native evidence GREEN at [c052115](https://github.com/Ebdsaleh/Tracker_HUD/commit/c05211574ca9582a49af7776d690abf044e8749b) (343/343). The original plan below is retained as historical approved scope. The maintainer chose a proposed v0.9.1 pre-alpha checkpoint, not an alpha release; the interactive evidence and alpha approval gate are deferred, not passed or waived. A separate polish and improve campaign will follow after the checkpoint. See [CH335 stabilisation assessment](alpha_candidate.md).
 
 ## Historical plan — approved 2026-12-05

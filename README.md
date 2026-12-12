@@ -2,10 +2,12 @@
 
 By [@Ebdsaleh](https://github.com/Ebdsaleh)
 
-**Development milestone:** `v0.9.1` — pre-alpha stabilisation checkpoint (Git tag identifies the published milestone)  
+**Documented milestone:** **`v0.9.2` — bounded internal alpha (pre-tag documentation).** The owner has accepted audited code [`2b4dd84`](https://github.com/Ebdsaleh/Tracker_HUD/commit/2b4dd84a6b8cc606e4cfaf769332bcba494b5af1) (tree `0bc1e5156a813d5d20120e1481d64dbb4343938a`) for a restricted internal trial. The `v0.9.2` tag is **not yet created**, and this documentation-only successor has **not** been separately runtime-tested. No public release. See [v0.9.2 milestone notes](docs/v0.9.2_internal_alpha.md) and [changelog](CHANGELOG.md).  
+**Historical v0.9.1 milestone:** pre-alpha stabilisation checkpoint (existing annotated tag preserved).  
 **Historical milestone native-tested baseline:** [c052115](https://github.com/Ebdsaleh/Tracker_HUD/commit/c05211574ca9582a49af7776d690abf044e8749b) — CH335, 343/343 tests (Windows/Neovim)  
 **Frozen milestone target:** [v0.9.1](https://github.com/Ebdsaleh/Tracker_HUD/tree/v0.9.1) → `2aa7915916ff23e925b23ed2b6e265feeac7dc32` (documentation successor, not a fresh native run).  
-**Post-tag remediation evidence:** [7735429](https://github.com/Ebdsaleh/Tracker_HUD/commit/7735429ac1391960b3cec2348c8af2f1da110ee3) — CH08, 349/349 Windows/Neovim tests in the normally updated ecosystem, 2026-12-09 ERIDU local. Subsequent documentation changes are not fresh native runs. See [audit register](AUDIT_NOTES.md); independent verification and alpha approval remain pending.  
+**Historical CH08 evidence:** [7735429](https://github.com/Ebdsaleh/Tracker_HUD/commit/7735429ac1391960b3cec2348c8af2f1da110ee3) — 349/349 Windows/Neovim tests in the ordinarily updated ecosystem, 2026-12-09 ERIDU local. [Dated audit-remediation notes](AUDIT_NOTES.md) retain their historical findings; they are **not a current findings register**.  
+**Accepted bounded-alpha evidence:** 351/351 Windows/Neovim native registrations at audited code `2b4dd84`, with clean matching working/installed revisions; 347/347 independent portable registrations on **each** of two audited Python grammar revisions (694 executions, not 694 distinct tests). The original Windows CMD fixture was reviewed, not independently executed on Linux; no numeric outer process exit was separately captured. THUD-QA-006 is independently resolved within trusted serial local scope; THUD-QA-004 remains deferred.  
 **Evidence boundary:** CH334 ran at [fc8b75d](https://github.com/Ebdsaleh/Tracker_HUD/commit/fc8b75d031f666a7fb56ca246118c8591f368011); CH335 ran at its documentation-only successor. [a9a6b0f](https://github.com/Ebdsaleh/Tracker_HUD/commit/a9a6b0f8aa58f20a641ef25f63025e63ed73f0c7) and subsequent documentation-only audit corrections are not new native test runs.  
 **Visual-language specification:** [v0.4, updated implementation notes](docs/visual_language.md)
 
@@ -26,7 +28,14 @@ Tracker_HUD core
 
 Tracker_HUD is not intended to be a normal LSP replacement. Its main goal is to act as an **accessibility-first state tracker**: it shows what the program or machine state means at the current cursor position so the user does not need to hold the whole mental model in working memory.
 
-Tracker_HUD remains experimental and pre-alpha. Historical CH327–335 scheduled stabilisation testing is complete; the maintainer deferred alpha release. The authorised post-v0.9.1 audit-remediation campaign is in progress. The supported display is a docked text panel. Five built-in adapters expose different levels of source-derived evidence; an exposed section does not necessarily imply machine-state analysis.
+Tracker_HUD remains experimental. The owner has accepted the audited code at `2b4dd84` as a **bounded internal alpha**, not as a public release. Historical CH327–335 stabilisation and post-v0.9.1 audit-remediation campaigns have concluded in their documented scope. The supported display remains a docked text panel. Five built-in adapters expose different levels of source-derived evidence; an exposed section does not imply machine-state analysis.
+
+## v0.9.2 bounded internal alpha — pre-tag highlights
+
+- Python Data Models/Events: audited two-grammar Tree-sitter statement-shape correction, historic baseline omission reproduced in isolation, corrected candidate and source ownership GREEN, and live/API/Recorder parity within scope.
+- Native cumulative report publication: unique visible `%USERPROFILE%\Desktop\TrackerHUD_Test_Results` files, directory preflight, separate computation/publication verdicts, binary readback, preserved RED diagnostics and nonzero publication failure. **One trusted serial local writer only**; not concurrent/crash-durable archival.
+- Existing Recorder v1, five built-in adapters, source-grounded Inspect and visual modes are retained. Physical input/font/contrast accessibility verification (THUD-QA-004) remains deferred.
+- Evidence: 351/351 Windows cumulative registrations at **audited runtime code** `2b4dd84`, independently 347/347 portable registrations under each of two pinned Python grammars. A documentation-only successor is **not** a new native run. See [full v0.9.2 scope](docs/v0.9.2_internal_alpha.md) and [changelog](CHANGELOG.md).
 
 ## What's new since v0.8.0
 
@@ -39,7 +48,7 @@ Tracker_HUD remains experimental and pre-alpha. Historical CH327–335 scheduled
 
 **Historical milestone validation:** CH335 passed 343/343 unique tests on Windows/Neovim, an independent reliability frontier, an 840-refresh diagnostic workload across five adapters and the ordinary nine-refresh ASM profile. The CH334 handoff reports two matched 840-refresh diagnostic runs on the same production code; the original independent log was checked directly, while the original cumulative/profile logs were unavailable for this audit. The CH335 cumulative suite itself includes 30 integrated Recorder cases (174 paired samples). The CH326 handoff reported physical Ctrl+C cancellation in a separate configured Windows C fixture; the original interactive capture files are not independently verified in this documentation audit. Headless panel evidence and timings do not certify all interactive behaviours, physical accessibility or every language construct. See the [candidate assessment](docs/alpha_candidate.md) for the measured scope, limitations and deferred alpha gate.
 
-**Current direction:** preserve the frozen v0.9.1 pre-alpha checkpoint and Recorder v1 while completing the authorised audit-remediation campaign. Use the normally evolving Neovim/Lazy installation and record actual dependency provenance; historical dependency versions are not compatibility requirements. See [trusted profile guidance](docs/trusted_profile.md). Further feature expansion requires separate scope approval. See the [approved stabilisation plan](docs/alpha_stabilisation.md), [recorder contract](docs/analysis_recorder_v1.md), [semantic facts](docs/semantic_fact_contract.md) and [visual language](docs/visual_language.md).
+**Current direction:** maintain the bounded internal-alpha acceptance and prepare only the v0.9.2 documentation snapshot for owner tagging. Preserve historical `v0.9.1`, Recorder v1 and independent audit boundaries. Trusted Neovim/Lazy dependencies evolve normally and actual selected parser provenance must be recorded. No public release or new feature expansion is authorised. See [trusted profile](docs/trusted_profile.md), [historical stabilisation plan](docs/alpha_stabilisation.md), [recorder contract](docs/analysis_recorder_v1.md), [semantic facts](docs/semantic_fact_contract.md) and [visual language](docs/visual_language.md).
 
 ---
 
@@ -1856,6 +1865,9 @@ Install the Tree-sitter parsers appropriate for the files you want to inspect. T
 
 ## Current limitations
 
+- **Internal-alpha scope only:** THUD-QA-004 physical terminal/input/font/contrast limitations remain deferred; headless assertions are not physical accessibility certification.
+- **Trusted serial Desktop reporting only:** no atomic multiwriter filename reservation, hostile-path protection, sudden-interruption recovery or durable storage guarantee. The full-gate success message was observed, not a separately captured numeric outer OS exit.
+
 - Source-derived analysis, not a debugger, compiler, CPU emulator, full interpreter or proof of runtime execution.
 - Unknown/partial values are intentional; unsupported effects, control flow, aliasing and full ownership/lifetime analysis remain incomplete.
 - C/C++ physical registers and runtime stack frames are not inferred from source alone. Heap/Events source observations do not prove allocation success, release, ownership, liveness or leak status.
@@ -1867,11 +1879,11 @@ Install the Tree-sitter parsers appropriate for the files you want to inspect. T
 
 ## Roadmap
 
-The CH327–335 [stabilisation campaign](docs/alpha_stabilisation.md) has reached its scheduled automated endpoint. Alpha approval and unverified interactive evidence remain deferred. The v0.9.1 milestone records the pre-alpha checkpoint. The authorised post-tag audit-remediation campaign is documented in [AUDIT_NOTES.md](AUDIT_NOTES.md); unrelated feature expansion still requires separate maintainer approval. Recorder v1 remains frozen. Prioritise semantic truth, regression prevention, presentation, accessibility and measured performance. New adapters, major architecture changes, advisory LSP and Recorder extensions require separate approval.
+The CH327–335 [stabilisation campaign](docs/alpha_stabilisation.md) and [dated audit-remediation notes](AUDIT_NOTES.md) are historical. The audited `2b4dd84` code is accepted for the existing **bounded internal alpha**; `v0.9.2` is a proposed documentation milestone/tag, **not yet created or released**. Recorder v1 remains frozen, and THUD-QA-004 wider physical accessibility verification remains deferred. New adapters, broader unattended/concurrent publication, major architecture work, Recorder expansion and public release require separate scope and approval. Only the maintainer may create the tag or authorise release. See [v0.9.2 scope](docs/v0.9.2_internal_alpha.md).
 
 ## Current source structure
 
-The historical v0.8.0 source-tree outline below is retained for orientation, not an exhaustive v0.9.1 inventory. Current source files and adapter contracts are authoritative:
+The historical v0.8.0 source-tree outline below is retained for orientation, not an exhaustive v0.9.2 documentation inventory. Current source files and adapter contracts are authoritative:
 
 ```text
 lua/tracker_hud/
