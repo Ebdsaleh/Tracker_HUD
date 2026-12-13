@@ -200,6 +200,59 @@ local function run()
     local restored_seed = find(restored.members, "local", "seed", 1)
     assert(#restored_seed == 2 and restored_seed[2].value_text == "9",
         "undo failed to restore original seed=9 evidence")
+    -- Keep the strict original oracle. On failure, report the first exact
+    -- differing field so source-identity bugs are not hidden by weaker tests.
+    -- This is an observation-only diagnostic: no source, HUD, or model writes.
+    if not vim.deep_equal(restored.members, after.members) then
+        local function first_difference(a, b, path, depth)
+            if vim.deep_equal(a, b) then return nil end
+            if type(a) ~= "table" or type(b) ~= "table" or depth >= 16 then
+                return { path = path, before = a, restored = b }
+            end
+            local keys, seen = {}, {}
+            for key in pairs(a) do
+                if not seen[key] then keys[#keys + 1], seen[key] = key, true end
+            end
+            for key in pairs(b) do
+                if not seen[key] then keys[#keys + 1], seen[key] = key, true end
+            end
+            table.sort(keys, function(x, y)
+                return tostring(x) < tostring(y)
+            end)
+            for _, key in ipairs(keys) do
+                local found = first_difference(a[key], b[key],
+                    path .. "[" .. tostring(key) .. "]", depth + 1)
+                if found then return found end
+            end
+            return { path = path, before = a, restored = b }
+        end
+        local diff = first_difference(after.members, restored.members, "members", 0)
+        local function printable(value)
+            if value == nil then return "<nil>" end
+            if type(value) == "table" then
+                return vim.inspect(value):sub(1, 180)
+            end
+            return tostring(value):sub(1, 180)
+        end
+        local function identity_list(members)
+            local result = {}
+            for index, member in ipairs(members) do
+                result[index] = tostring(member.id or "<missing id>")
+            end
+            return result
+        end
+        print("OBSERVED M1 undo first mismatch " .. vim.json.encode({
+            path = diff.path,
+            before = printable(diff.before),
+            restored = printable(diff.restored),
+            before_count = #after.members,
+            restored_count = #restored.members,
+            before_ids = identity_list(after.members),
+            restored_ids = identity_list(restored.members),
+            before_changedtick = after.tick,
+            restored_changedtick = restored.tick,
+        }))
+    end
     assert(vim.deep_equal(restored.members, after.members),
         "edit/undo changed original source/member identity")
     set_all(false)
