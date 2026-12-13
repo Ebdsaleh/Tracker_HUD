@@ -141,6 +141,28 @@ local function run()
         return { context = ctx, members = recorded, tick = changedtick }
     end
 
+    -- Independent negative oracle: a nested field initializer is a source
+    -- expression, not proof of the type of an outer same-named variable.
+    -- Current Scope Members may omit the nearer nested lexical binding.
+    local probe_symbols = require("tracker_hud.symbol_state")
+    local probe_members = probe_symbols.enrich_members({
+        {
+            id = "outer-seed", kind = "local", name = "seed",
+            line = 1, value_text = "9", value_kind = "number",
+            type_label = "number", is_binding = true,
+            binding_identity = "source_position",
+        },
+        {
+            id = "nested-field", kind = "field", name = "symbolic",
+            line = 5, value_text = "seed", value_node_type = "identifier",
+            scope_depth = 2, scope_start_line = 5, scope_end_line = 5,
+        },
+    }, {})
+    assert(probe_members[2].value_text == "seed"
+        and probe_members[2].resolved_symbol == nil
+        and probe_members[2].symbol_state.type_label == "<unknown>",
+        "nested field source must not inherit an outer numeric type")
+
     -- Separate table-field and assignment source oracles, on the real panel.
     local table_view = check(2, 22, true, "table-field-show-all")
     local left = find(table_view.members, "field", "left", 2)
@@ -200,6 +222,17 @@ local function run()
     local restored_seed = find(restored.members, "local", "seed", 1)
     assert(#restored_seed == 2 and restored_seed[2].value_text == "9",
         "undo failed to restore original seed=9 evidence")
+    local field_before = find(after.members, "field", "symbolic", 5)
+    local field_after = find(restored.members, "field", "symbolic", 5)
+    assert(#field_before == 1 and #field_after == 1
+        and field_before[1].id == field_after[1].id
+        and field_before[1].value_text == "seed"
+        and field_after[1].value_text == "seed"
+        and field_before[1].symbol_state.type_label == "<unknown>"
+        and field_after[1].symbol_state.type_label == "<unknown>"
+        and field_before[1].resolved_symbol == nil
+        and field_after[1].resolved_symbol == nil,
+        "nested symbolic field must retain unknown type through edit/undo")
     -- Keep the strict original oracle. On failure, report the first exact
     -- differing field so source-identity bugs are not hidden by weaker tests.
     -- This is an observation-only diagnostic: no source, HUD, or model writes.

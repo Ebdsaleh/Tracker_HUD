@@ -130,8 +130,14 @@ local function member_can_reference_symbol(member)
     -- Variable observations are not in the resolver's definition vocabulary.
     -- A partial candidate index could select an outer parameter over a nearer
     -- variable. Keep their source initializer text raw.
+    -- A field initializer may refer to a nested lexical binding that is
+    -- omitted from the current-scope projection. Looking it up among only
+    -- visible Scope Members can borrow an unrelated outer same-name value
+    -- and promote a source-only expression to a false known type.
+    -- Retain its source text without speculative type resolution.
     return core.is_table(member)
         and member.kind ~= "variable"
+        and member.kind ~= "field"
         and core.is_non_empty_string(member.value_text)
         and member.value_node_type == "identifier"
 end
