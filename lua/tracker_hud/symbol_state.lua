@@ -188,9 +188,9 @@ local function symbol_is_before_or_at(symbol_member, reference_member)
         if symbol_line ~= reference_line then
             return symbol_line < reference_line
         end
-        return type(symbol_member.source_start_column) == "number"
-            and type(reference_column) == "number"
-            and symbol_member.source_start_column < reference_column
+        -- Source start alone cannot establish when an incomplete assignment
+        -- finished. It is not evidence of same-row predecessor order.
+        return false
     end
 
     return symbol_line <= reference_line
@@ -207,9 +207,11 @@ local function symbol_is_visible_to_reference(symbol_member, reference_member)
     local symbol_scope_start = symbol_member.scope_start_line
     local symbol_scope_end = symbol_member.scope_end_line
 
-    -- A missing reference owner (global scope) is not permission to
-    -- read a nested positioned local outside its lexical range.
-    if positioned_local(symbol_member) and symbol_scope_start and symbol_scope_end then
+    -- A missing reference owner (global scope) is not permission to read
+    -- a nested binding or assignment outside its lexical range. A source
+    -- assignment inside a function is not an observed global mutation.
+    if (positioned_local(symbol_member) or symbol_member.kind == "assignment")
+        and symbol_scope_start and symbol_scope_end then
         local line = reference_member.line
         local column = reference_member.source_start_column
         if line < symbol_scope_start or line > symbol_scope_end
