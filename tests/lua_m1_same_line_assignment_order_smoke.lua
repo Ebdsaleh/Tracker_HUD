@@ -1,6 +1,5 @@
--- Lua M1 source-order RED oracle: a later same-line assignment must not
--- become the source predecessor of an earlier lexical initializer.
--- This is intentionally test-first and unregistered pending parser validation.
+-- Lua M1 parser-backed source-order/lexical-owner regression oracle.
+-- Unregistered pending real Neovim/Tree-sitter execution and review.
 local function run()
     dofile("tests/test_runtime.lua").use_working_tree()
     local registry = require("tracker_hud.adapters.registry")
@@ -30,9 +29,9 @@ local function run()
 
     local discovered = collector.discover(buffer, root, adapter, {})
     local members = collector.select(discovered, {})
-    local function only(kind, name, line)
+    local function only(records, kind, name, line)
         local hits = {}
-        for _, member in ipairs(members) do
+        for _, member in ipairs(records) do
             if member.kind == kind and member.name == name
                 and member.line == line then
                 hits[#hits + 1] = member
@@ -42,10 +41,10 @@ local function run()
             "expected one %s %s at %d, got %d", kind, name, line, #hits))
         return hits[1]
     end
-    local original = only("local", "value", 1)
-    local earlier = only("local", "before", 2)
-    local later = only("assignment", "value", 2)
-    local downstream = only("local", "after", 3)
+    local original = only(members, "local", "value", 1)
+    local earlier = only(members, "local", "before", 2)
+    local later = only(members, "assignment", "value", 2)
+    local downstream = only(members, "local", "after", 3)
     assert(original.value_text == "1" and earlier.value_text == "value"
         and later.value_text == '"later"' and downstream.value_text == "value",
         "Lua AST source/initializer associations unexpectedly changed")
@@ -66,8 +65,54 @@ local function run()
         and downstream.resolved_symbol.member_id == later.id,
         "M1 source-truth RED: later assignment not visible downstream")
 
+
+    -- A parser-backed lexical owner control: source inside a function
+    -- is not proof of execution outside that function. The same local
+    -- source assignment is eligible for a later read within that owner.
+    local scoped_source = {
+        "local value = 1",
+        "local function change()",
+        "  value = 3",
+        "  return value",
+        "end",
+        "return value",
+    }
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, scoped_source)
+    local scoped_root = assert(grammar:parse()[1]):root()
+    assert(not scoped_root:has_error(), "valid nested Lua oracle has parser ERROR")
+    local scoped = collector.select(collector.discover(buffer, scoped_root, adapter, {}), {})
+    local scoped_original = only(scoped, "local", "value", 1)
+    local scoped_assignment = only(scoped, "assignment", "value", 3)
+    local inside_return = only(scoped, "return_value", "return", 4)
+    local outside_return = only(scoped, "return_value", "return", 6)
+    assert(scoped_assignment.value_text == "3"
+        and inside_return.value_text == "value"
+        and outside_return.value_text == "value"
+        and type(scoped_assignment.scope_start_line) == "number"
+        and type(scoped_assignment.scope_end_line) == "number",
+        "nested assignment syntax/owner evidence incomplete")
+    symbols.enrich_members(scoped, {})
+    assert(inside_return.resolved_symbol
+        and inside_return.resolved_symbol.member_id == scoped_assignment.id,
+        "inside owner must read its earlier source assignment")
+    assert(outside_return.resolved_symbol
+        and outside_return.resolved_symbol.member_id == scoped_original.id,
+        "top-level return borrowed a nested function assignment")
+
+    -- Revert the source to the initial fixture. Discovery must produce
+    -- the same independent identities and source associations.
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, source)
+    local restored_root = assert(grammar:parse()[1]):root()
+    assert(not restored_root:has_error(), "reverted oracle has parser ERROR")
+    local restored = collector.select(collector.discover(buffer, restored_root, adapter, {}), {})
+    assert(only(restored, "local", "value", 1).id == original.id
+        and only(restored, "local", "before", 2).id == earlier.id
+        and only(restored, "assignment", "value", 2).id == later.id
+        and only(restored, "local", "after", 3).id == downstream.id,
+        "edit/revert changed deterministic source member identities")
+
     vim.api.nvim_buf_delete(buffer, { force = true })
-    print("PASS M1 Lua same-line assignment source-order oracle")
+    print("PASS M1 Lua assignment source order, lexical owner and edit/revert oracle")
 end
 
 local ok, err = xpcall(run, debug.traceback)
