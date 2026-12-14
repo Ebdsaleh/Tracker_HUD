@@ -66,6 +66,58 @@ local function run()
         "M1 source-truth RED: later assignment not visible downstream")
 
 
+    -- Independent AST/source oracle: assignments on the same source line
+    -- are two distinct source events, not two lexical binding declarations.
+    -- The collector must not discard the second event before source-order
+    -- resolution. This is intentionally a RED candidate until parser-run.
+    local duplicate_source = {
+        "local value = 1",
+        "value = 2; value = 3",
+        "return value",
+    }
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, duplicate_source)
+    local duplicate_root = assert(grammar:parse()[1]):root()
+    assert(not duplicate_root:has_error(), "valid duplicate-assignment source has ERROR")
+    local ast_assignments = 0
+    local function count_assignment_nodes(node)
+        if node:type() == "assignment_statement" then
+            local start_row = node:range()
+            if start_row == 1 then
+                ast_assignments = ast_assignments + 1
+            end
+        end
+        for child in node:iter_children() do count_assignment_nodes(child) end
+    end
+    count_assignment_nodes(duplicate_root)
+    assert(ast_assignments == 2,
+        "independent grammar oracle: expected two same-row assignment nodes")
+
+    local duplicate_members = collector.select(
+        collector.discover(buffer, duplicate_root, adapter, {}), {})
+    local assignment_events = {}
+    for _, member in ipairs(duplicate_members) do
+        if member.kind == "assignment" and member.name == "value"
+            and member.line == 2 then
+            assignment_events[#assignment_events + 1] = member
+        end
+    end
+    table.sort(assignment_events, function(a, b)
+        return (a.source_start_column or -1) < (b.source_start_column or -1)
+    end)
+    assert(#assignment_events == 2,
+        "two separate same-row assignments were collapsed during discovery")
+    assert(assignment_events[1].value_text == "2"
+        and assignment_events[2].value_text == "3"
+        and assignment_events[1].id ~= assignment_events[2].id
+        and assignment_events[1].source_start_column
+            < assignment_events[2].source_start_column,
+        "assignment identities and positions must preserve both source sites")
+    local duplicate_return = only(duplicate_members, "return_value", "return", 3)
+    symbols.enrich_members(duplicate_members, {})
+    assert(duplicate_return.resolved_symbol
+        and duplicate_return.resolved_symbol.member_id == assignment_events[2].id,
+        "downstream source reference must select second same-line assignment")
+
     -- A parser-backed lexical owner control: source inside a function
     -- is not proof of execution outside that function. The same local
     -- source assignment is eligible for a later read within that owner.
