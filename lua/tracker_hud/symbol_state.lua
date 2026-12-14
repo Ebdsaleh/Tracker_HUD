@@ -169,6 +169,30 @@ local function symbol_is_before_or_at(symbol_member, reference_member)
                 and symbol_member.source_end_column <= reference_member.source_start_column)
     end
 
+    -- An assignment only becomes source evidence at its own source site.
+    -- A line-only comparison could promote a later same-line assignment
+    -- into an earlier initializer. Prefer its recorded end coordinates and
+    -- decline to infer same-row order when positions are unavailable.
+    if symbol_member.kind == "assignment" then
+        local finish_line = symbol_member.source_end_line
+        local finish_column = symbol_member.source_end_column
+        local reference_column = reference_member.source_start_column
+        if type(finish_line) == "number" then
+            if finish_line ~= reference_line then
+                return finish_line < reference_line
+            end
+            return type(finish_column) == "number"
+                and type(reference_column) == "number"
+                and finish_column <= reference_column
+        end
+        if symbol_line ~= reference_line then
+            return symbol_line < reference_line
+        end
+        return type(symbol_member.source_start_column) == "number"
+            and type(reference_column) == "number"
+            and symbol_member.source_start_column < reference_column
+    end
+
     return symbol_line <= reference_line
 end
 

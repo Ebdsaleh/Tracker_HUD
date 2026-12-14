@@ -63,11 +63,35 @@ local function check_later_line()
         "a following line must never affect an earlier source reference")
 end
 
+local function check_positioned_local_control()
+    -- Keep the earlier positional-local source order and initialization semantics.
+    local first = source_member("first", "local", "value", 1, 6, "1", "number", 15)
+    local second = source_member("second", "local", "value", 1, 23, "value", "identifier", 37)
+    local following = source_member("following", "local", "result", 2, 6, "value", "identifier", 20)
+    symbol_state.enrich_members({ first, second, following }, {})
+    assert(resolved_ref(second) == first.id,
+        "same-line later local initializer must read the earlier binding")
+    assert(resolved_ref(following) == second.id,
+        "following line must resolve the second same-line local")
+end
+
+local function check_field_uncertainty_control()
+    local original = source_member("root", "local", "seed", 1, 6, "9", "number", 15)
+    original.type_label = "number"
+    original.value_kind = "number"
+    local field = source_member("field", "field", "symbolic", 5, 21, "seed", "identifier", 34)
+    symbol_state.enrich_members({ original, field }, {})
+    assert(resolved_ref(field) == nil and field.symbol_state.type_label == "<unknown>",
+        "source field must not inherit an unrelated numeric type")
+end
+
 local function run()
     check_later_same_line()
     check_earlier_same_line()
     check_unpositioned_same_line()
     check_later_line()
+    check_positioned_local_control()
+    check_field_uncertainty_control()
     print("PASS Lua M1 symbol-state assignment source-order unit")
 end
 
