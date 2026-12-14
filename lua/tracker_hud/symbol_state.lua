@@ -274,8 +274,13 @@ local function find_visible_symbol(symbol_index, reference_member)
             and symbol_is_visible_to_reference(candidate, reference_member)
         then
             local prefer = not best or (candidate.line or 0) >= (best.line or 0)
+            -- Once an assignment has passed the source-end eligibility
+            -- check, rank same-row assignments by their actual positions.
+            -- Otherwise reverse collector order can select an earlier write.
+            -- Preserve the existing positioned-local ordering contract.
             if best and candidate.line == best.line
-                and (positioned_local(candidate) or positioned_local(best))
+                and (positioned_local(candidate) or positioned_local(best)
+                    or candidate.kind == "assignment" or best.kind == "assignment")
                 and type(candidate.source_start_column) == "number"
                 and type(best.source_start_column) == "number"
             then
