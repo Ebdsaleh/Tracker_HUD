@@ -1,0 +1,80 @@
+-- M1 bounded unit oracle: source-order assignment identity is not runtime execution.
+-- Runs with Lua 5.4 and the source module; also usable in Neovim's Lua runtime.
+package.path = "lua/?.lua;lua/?/init.lua;" .. package.path
+local symbol_state = require("tracker_hud.symbol_state")
+
+local function source_member(id, kind, name, line, col, value, node_type, last_col)
+    return {
+        id = id, kind = kind, name = name, line = line,
+        source_start_column = col, source_end_line = line,
+        source_end_column = last_col,
+        value_text = value, value_node_type = node_type,
+        is_binding = kind == "local",
+        binding_identity = kind == "local" and "source_position" or nil,
+    }
+end
+
+local function resolved_ref(member)
+    return member.resolved_symbol and member.resolved_symbol.member_id or nil
+end
+
+local function check_later_same_line()
+    -- Source: local value = 1
+    --         local before = value; value = "later"
+    --         local after = value
+    local original = source_member("root-value", "local", "value", 1, 6, "1", "number", 15)
+    local earlier = source_member("before", "local", "before", 2, 6, "value", "identifier", 20)
+    local assignment = source_member("assigned", "assignment", "value", 2, 22, '"later"', "string", 37)
+    local downstream = source_member("after", "local", "after", 3, 6, "value", "identifier", 19)
+    symbol_state.enrich_members({ original, earlier, assignment, downstream }, {})
+    assert(resolved_ref(earlier) == original.id,
+        "future same-line assignment incorrectly selected before its source position")
+    assert(resolved_ref(downstream) == assignment.id,
+        "next-line source reference must see preceding assignment")
+end
+
+local function check_earlier_same_line()
+    -- Source: local value = 1
+    --         value = "new"; local observed = value
+    local original = source_member("root", "local", "value", 1, 6, "1", "number", 15)
+    local assignment = source_member("prior-assignment", "assignment", "value", 2, 0, '"new"', "string", 13)
+    local observed = source_member("observed", "local", "observed", 2, 21, "value", "identifier", 37)
+    symbol_state.enrich_members({ original, assignment, observed }, {})
+    assert(resolved_ref(observed) == assignment.id,
+        "earlier same-line assignment must remain available")
+end
+
+local function check_unpositioned_same_line()
+    -- Without column evidence, same-row order is unproved, so do not guess.
+    local original = source_member("root", "local", "value", 1, 6, "1", "number", 15)
+    local current = source_member("current", "local", "before", 2, 6, "value", "identifier", 20)
+    local unpositioned = source_member("unknown-order", "assignment", "value", 2, nil, "2", "number", nil)
+    symbol_state.enrich_members({ original, current, unpositioned }, {})
+    assert(resolved_ref(current) == original.id,
+        "missing assignment position must not establish same-row precedence")
+end
+
+local function check_later_line()
+    local original = source_member("root", "local", "value", 1, 6, "1", "number", 15)
+    local current = source_member("current", "local", "before", 2, 6, "value", "identifier", 20)
+    local future = source_member("future", "assignment", "value", 3, 0, "2", "number", 9)
+    symbol_state.enrich_members({ original, current, future }, {})
+    assert(resolved_ref(current) == original.id,
+        "a following line must never affect an earlier source reference")
+end
+
+local function run()
+    check_later_same_line()
+    check_earlier_same_line()
+    check_unpositioned_same_line()
+    check_later_line()
+    print("PASS Lua M1 symbol-state assignment source-order unit")
+end
+
+local ok, err = xpcall(run, debug.traceback)
+if not ok then
+    io.stderr:write("FAIL Lua M1 symbol-state assignment order: " .. tostring(err) .. "\n")
+    if vim and vim.cmd then vim.cmd("cquit 1") else os.exit(1) end
+elseif vim and vim.cmd then
+    vim.cmd("qa!")
+end
