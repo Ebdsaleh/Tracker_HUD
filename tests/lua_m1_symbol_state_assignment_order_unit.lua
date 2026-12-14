@@ -104,7 +104,56 @@ local function check_same_row_assignment_precedence()
         "same-row assignments must resolve by source position, not record order")
 end
 
+
+local function check_ownerless_reference_rejects_nested_assignment()
+    -- The top-level use is after the function, not inside its lexical owner.
+    -- A nested assignment's presence in Show All is not evidence that the
+    -- top-level value was changed by execution of the function.
+    local root = source_member("root", "local", "value", 1, 6, "1", "number", 15)
+    local inner = source_member("nested-assignment", "assignment", "value", 4, 2,
+        "3", "number", 17)
+    inner.scope_start_line, inner.scope_start_column = 2, 0
+    inner.scope_end_line, inner.scope_end_column = 6, 3
+    local outside = source_member("outside-return", "return_value", "return", 7, 7,
+        "value", "identifier", 12)
+    -- The owner of a root/top-level reference can be absent. It must not
+    -- borrow a nested assignment from a different lexical range.
+    symbol_state.enrich_members({ root, inner, outside }, {})
+    assert(resolved_ref(outside) == root.id,
+        "nested assignment leaked into ownerless top-level source reference")
+end
+
+local function check_same_owner_nested_assignment_control()
+    local root = source_member("root", "local", "value", 1, 6, "1", "number", 15)
+    local inner = source_member("nested-assignment", "assignment", "value", 4, 2,
+        "3", "number", 17)
+    inner.scope_start_line, inner.scope_start_column = 2, 0
+    inner.scope_end_line, inner.scope_end_column = 6, 3
+    local inside = source_member("inside-ref", "return_value", "return", 5, 9,
+        "value", "identifier", 14)
+    inside.scope_start_line, inside.scope_start_column = 2, 0
+    inside.scope_end_line, inside.scope_end_column = 6, 3
+    symbol_state.enrich_members({ root, inner, inside }, {})
+    assert(resolved_ref(inside) == inner.id,
+        "same-owner prior assignment was incorrectly excluded")
+end
+
+local function check_incomplete_assignment_position_unknown()
+    local root = source_member("root", "local", "value", 1, 6, "1", "number", 15)
+    local incomplete = source_member("partial-write", "assignment", "value", 2, 0,
+        "unknown", "identifier", nil)
+    incomplete.source_end_line = nil -- source completion evidence unavailable
+    local before_completion = source_member("current", "local", "before", 2, 20,
+        "value", "identifier", 34)
+    symbol_state.enrich_members({ root, incomplete, before_completion }, {})
+    assert(resolved_ref(before_completion) == root.id,
+        "unknown assignment completion must not prove same-line precedence")
+end
+
 local function run()
+    check_ownerless_reference_rejects_nested_assignment()
+    check_same_owner_nested_assignment_control()
+    check_incomplete_assignment_position_unknown()
     check_same_row_assignment_precedence()
     check_later_same_line()
     check_earlier_same_line()
