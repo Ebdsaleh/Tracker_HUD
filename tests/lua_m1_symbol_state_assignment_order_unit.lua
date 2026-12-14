@@ -85,7 +85,27 @@ local function check_field_uncertainty_control()
         "source field must not inherit an unrelated numeric type")
 end
 
+
+local function check_same_row_assignment_precedence()
+    -- Source: local value = 1
+    --         value = "first"; value = "second"; local observed = value
+    -- A source snapshot's collection order must not change which source
+    -- assignment is the latest predecessor when coordinates are present.
+    local original = source_member("root", "local", "value", 1, 6, "1", "number", 15)
+    local first = source_member("first-assignment", "assignment", "value", 2, 0,
+        '"first"', "string", 15)
+    local second = source_member("second-assignment", "assignment", "value", 2, 17,
+        '"second"', "string", 33)
+    local observed = source_member("observed", "local", "observed", 2, 41,
+        "value", "identifier", 57)
+    -- Deliberately supply candidate records in reverse source order.
+    symbol_state.enrich_members({ original, second, first, observed }, {})
+    assert(resolved_ref(observed) == second.id,
+        "same-row assignments must resolve by source position, not record order")
+end
+
 local function run()
+    check_same_row_assignment_precedence()
     check_later_same_line()
     check_earlier_same_line()
     check_unpositioned_same_line()
