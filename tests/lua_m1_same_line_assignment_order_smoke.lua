@@ -163,8 +163,63 @@ local function run()
         and only(restored, "local", "after", 3).id == downstream.id,
         "edit/revert changed deterministic source member identities")
 
+
+    -- Function parameters and numeric for-loop variables are bindings
+    -- confined to their lexical owners. Their source positions are real,
+    -- but they must not become a top-level predecessor after the scope ends.
+    local owner_cases = {
+        {
+            role = "parameter",
+            label = "function-parameter",
+            lines = {
+                "local token = 17",
+                "local function example(token)",
+                "  local inside = token",
+                "end",
+                "local outside = token",
+            },
+        },
+        {
+            role = "loop_variable",
+            label = "numeric-loop-variable",
+            lines = {
+                "local token = 17",
+                "for token = 1, 2 do",
+                "  local inside = token",
+                "end",
+                "local outside = token",
+            },
+        },
+    }
+    for _, case in ipairs(owner_cases) do
+        vim.api.nvim_buf_set_lines(buffer, 0, -1, false, case.lines)
+        local owner_root = assert(grammar:parse()[1]):root()
+        assert(not owner_root:has_error(), case.label .. ": unexpected parser ERROR")
+        local owner_members = collector.select(
+            collector.discover(buffer, owner_root, adapter, {}), {})
+        local root_token = only(owner_members, "local", "token", 1)
+        local scoped_token = only(owner_members, case.role, "token", 2)
+        local inside = only(owner_members, "local", "inside", 3)
+        local outside = only(owner_members, "local", "outside", 5)
+        assert(root_token.value_text == "17" and inside.value_text == "token"
+            and outside.value_text == "token"
+            and root_token.id ~= scoped_token.id
+            and type(scoped_token.scope_start_line) == "number"
+            and type(scoped_token.scope_end_line) == "number"
+            and scoped_token.scope_start_line <= 3
+            and scoped_token.scope_end_line >= 3,
+            case.label .. ": independent binding or source-owner oracle failed")
+        symbols.enrich_members(owner_members, {})
+        assert(inside.resolved_symbol
+            and inside.resolved_symbol.member_id == scoped_token.id,
+            case.label .. ": inside-scope reference did not select lexical binding")
+        assert(outside.resolved_symbol
+            and outside.resolved_symbol.member_id == root_token.id,
+            case.label .. ": expired lexical binding escaped to top-level source")
+    end
+
     vim.api.nvim_buf_delete(buffer, { force = true })
-    print("PASS M1 Lua assignment source order, lexical owner and edit/revert oracle")
+    print("PASS M1 Lua assignment order, parameter/loop ownership and edit/revert oracle")
 end
 
 local ok, err = xpcall(run, debug.traceback)
