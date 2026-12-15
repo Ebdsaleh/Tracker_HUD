@@ -208,9 +208,13 @@ local function symbol_is_visible_to_reference(symbol_member, reference_member)
     local symbol_scope_end = symbol_member.scope_end_line
 
     -- A missing reference owner (global scope) is not permission to read
-    -- a nested binding or assignment outside its lexical range. A source
-    -- assignment inside a function is not an observed global mutation.
-    if (positioned_local(symbol_member) or symbol_member.kind == "assignment")
+    -- a nested binding or assignment outside its lexical range. This also
+    -- covers function parameters and loop variables, whose lexical owners
+    -- end before an outside source reference. Source structure is not
+    -- observed execution or a runtime mutation.
+    if (positioned_local(symbol_member) or symbol_member.kind == "assignment"
+        or symbol_member.kind == "parameter"
+        or symbol_member.kind == "loop_variable")
         and symbol_scope_start and symbol_scope_end then
         local line = reference_member.line
         local column = reference_member.source_start_column
