@@ -150,7 +150,68 @@ local function check_incomplete_assignment_position_unknown()
         "unknown assignment completion must not prove same-line precedence")
 end
 
+
+local function check_parameter_scope_owner()
+    -- Source-time oracle:
+    --   local arg = 17
+    --   local function example(arg)
+    --     local inside = arg
+    --   end
+    --   local outside = arg
+    -- The argument parameter is lexical to the function. Its value is
+    -- runtime-unknown; even its source identity cannot escape to line 5.
+    local root = source_member("root-arg", "local", "arg", 1, 6,
+        "17", "number", 14)
+    local param = source_member("function-arg", "parameter", "arg", 2, 23,
+        nil, nil, 26)
+    param.scope_depth = 1
+    param.scope_start_line, param.scope_start_column = 2, 0
+    param.scope_end_line, param.scope_end_column = 4, 3
+    local inside = source_member("inside", "local", "inside", 3, 8,
+        "arg", "identifier", 25)
+    inside.scope_depth = 1
+    inside.scope_start_line, inside.scope_start_column = 2, 0
+    inside.scope_end_line, inside.scope_end_column = 4, 3
+    local outside = source_member("outside", "local", "outside", 5, 6,
+        "arg", "identifier", 20)
+    symbol_state.enrich_members({ root, param, inside, outside }, {})
+    assert(resolved_ref(inside) == param.id,
+        "inside function must resolve parameter source binding")
+    assert(resolved_ref(outside) == root.id,
+        "function parameter leaked into an outside source reference")
+end
+
+local function check_loop_variable_scope_owner()
+    -- Source-time oracle:
+    --   local index = 17
+    --   for index = 1, 2 do
+    --     local inside = index
+    --   end
+    --   local outside = index
+    local root = source_member("root-index", "local", "index", 1, 6,
+        "17", "number", 16)
+    local loop = source_member("loop-index", "loop_variable", "index", 2, 4,
+        nil, nil, 9)
+    loop.scope_depth = 1
+    loop.scope_start_line, loop.scope_start_column = 2, 0
+    loop.scope_end_line, loop.scope_end_column = 4, 3
+    local inside = source_member("inside-loop", "local", "inside", 3, 8,
+        "index", "identifier", 27)
+    inside.scope_depth = 1
+    inside.scope_start_line, inside.scope_start_column = 2, 0
+    inside.scope_end_line, inside.scope_end_column = 4, 3
+    local outside = source_member("outside-loop", "local", "outside", 5, 6,
+        "index", "identifier", 24)
+    symbol_state.enrich_members({ root, loop, inside, outside }, {})
+    assert(resolved_ref(inside) == loop.id,
+        "inside loop must resolve the loop variable source binding")
+    assert(resolved_ref(outside) == root.id,
+        "loop variable leaked into an outside source reference")
+end
+
 local function run()
+    check_parameter_scope_owner()
+    check_loop_variable_scope_owner()
     check_ownerless_reference_rejects_nested_assignment()
     check_same_owner_nested_assignment_control()
     check_incomplete_assignment_position_unknown()
