@@ -701,6 +701,10 @@ M.scope_members = {
                 },
                 binding_mutability =
                     "mutable",
+                -- Separate source-site occurrence IDs are required for two
+                -- writes to the same name on one row. This keeps the member
+                -- role 'assignment'; it does not declare a new local.
+                binding_identity = "source_position",
             }
         ),
     },
