@@ -35,7 +35,7 @@ set "TRACKER_HUD_FAILURE_STAGE=transcript staging"
 if errorlevel 1 goto :append_failure
 >> "%TRACKER_HUD_STAGE%" echo [Tracker_HUD] Unique run ID: %TRACKER_HUD_RUN_ID%
 if errorlevel 1 goto :append_failure
->> "%TRACKER_HUD_STAGE%" echo [Tracker_HUD] Test registrations: 355
+>> "%TRACKER_HUD_STAGE%" echo [Tracker_HUD] Test registrations: 356
 if errorlevel 1 goto :append_failure
 >> "%TRACKER_HUD_STAGE%" echo [Tracker_HUD] Test and evidence-publication verdicts are separate.
 if errorlevel 1 goto :append_failure
@@ -44,8 +44,8 @@ rem Real working/installed SHA from Neovim's actual data directory.
 call :source_identity
 if errorlevel 1 goto :identity_failure
 
-echo [Tracker_HUD] Running 355 tests...
->> "%TRACKER_HUD_STAGE%" echo [Tracker_HUD] Running 355 tests...
+echo [Tracker_HUD] Running 356 tests...
+>> "%TRACKER_HUD_STAGE%" echo [Tracker_HUD] Running 356 tests...
 if errorlevel 1 goto :append_failure
 >> "%TRACKER_HUD_STAGE%" echo.
 if errorlevel 1 goto :append_failure
@@ -761,13 +761,15 @@ call :run_none "tests/lua_m1_live_table_assignment_parity_smoke.lua"
 if errorlevel 1 goto :fail
 call :run_none "tests/lua_m1_same_line_assignment_order_smoke.lua"
 if errorlevel 1 goto :fail
+call :run_none "tests/lua_m1_symbol_state_assignment_order_unit.lua"
+if errorlevel 1 goto :fail
 
 :tests_success
 rem Recheck source after all tests, before announcing computation GREEN.
 call :source_identity
 if errorlevel 1 goto :identity_failure
 set "TRACKER_HUD_TEST_VERDICT=GREEN"
->> "%TRACKER_HUD_STAGE%" cmd /d /c echo [TEST GREEN] Tracker_HUD test computation passed: 355/355
+>> "%TRACKER_HUD_STAGE%" cmd /d /c echo [TEST GREEN] Tracker_HUD test computation passed: 356/356
 if errorlevel 1 goto :append_failure
 goto :publish
 
