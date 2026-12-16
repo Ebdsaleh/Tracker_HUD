@@ -156,17 +156,20 @@ local function symbol_is_before_or_at(symbol_member, reference_member)
         return false
     end
 
-    -- An opted-in local is available after its declaration completes,
-    -- not while its own initializer (or a sibling RHS) is being read.
-    if positioned_local(symbol_member)
-        and type(symbol_member.source_end_line) == "number"
-        and type(symbol_member.source_end_column) == "number"
-        and type(reference_member.source_start_column) == "number"
-    then
+    -- An opted-in local is available only after its declaration completes.
+    -- A missing source end or use column cannot prove same-row precedence;
+    -- never recover that certainty from line-only ordering.
+    if positioned_local(symbol_member) then
         local finish_line = symbol_member.source_end_line
-        return finish_line < reference_line
-            or (finish_line == reference_line
-                and symbol_member.source_end_column <= reference_member.source_start_column)
+        if type(finish_line) == "number" then
+            if finish_line ~= reference_line then
+                return finish_line < reference_line
+            end
+            return type(symbol_member.source_end_column) == "number"
+                and type(reference_member.source_start_column) == "number"
+                and symbol_member.source_end_column <= reference_member.source_start_column
+        end
+        return false
     end
 
     -- An assignment only becomes source evidence at its own source site.
