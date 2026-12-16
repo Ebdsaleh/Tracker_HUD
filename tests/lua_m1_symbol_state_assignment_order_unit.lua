@@ -209,7 +209,34 @@ local function check_loop_variable_scope_owner()
         "loop variable leaked into an outside source reference")
 end
 
+
+local function check_incomplete_positioned_local_not_prior()
+    -- Recovery / malformed-source oracle: when a positioned declaration
+    -- has no trusted initializer-completion position, do not infer that
+    -- it precedes another same-line use merely from its line number.
+    -- Missing end line, end column, or reference column are independent
+    -- uncertainty cases, not evidence of completed initialization.
+    local cases = {
+        { "missing end line", nil, 40, 6 },
+        { "missing end column", 2, nil, 6 },
+        { "missing reference column", 2, 40, nil },
+    }
+    for _, case in ipairs(cases) do
+        local root = source_member("root", "local", "value", 1, 6,
+            "1", "number", 15)
+        local incomplete = source_member("incomplete", "local", "value",
+            2, 29, "compute()", "function_call", case[3])
+        incomplete.source_end_line = case[2]
+        local earlier = source_member("earlier", "local", "observed",
+            2, case[4], "value", "identifier", 27)
+        symbol_state.enrich_members({ root, incomplete, earlier }, {})
+        assert(resolved_ref(earlier) == root.id,
+            case[1] .. ": incomplete positioned local became a proven predecessor")
+    end
+end
+
 local function run()
+    check_incomplete_positioned_local_not_prior()
     check_parameter_scope_owner()
     check_loop_variable_scope_owner()
     check_ownerless_reference_rejects_nested_assignment()
