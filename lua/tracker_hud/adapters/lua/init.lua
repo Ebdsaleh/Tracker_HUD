@@ -9,11 +9,15 @@ adapter.construct_specs.do_statement = constructs.rule("do_statement", "block", 
     scope = {kind = "lexical", affects_visibility = true, owns_members = true},
     markers = {required = {"start", "scope_close"}, total_required = 2},
 })
--- Same-line tables can contain identically named fields. Preserve each
--- source occurrence; this is not a new lexical declaration or schema kind.
+-- Field initializers use lexical bindings; the independent structural_path
+-- still owns table presentation. Keep those dimensions separate while using
+-- existing source-position IDs for same-row field occurrences. The role
+-- remains "field", not a new local declaration or a new schema kind.
 for _, spec in ipairs(adapter.scope_members.fields or {}) do
     if spec.syntax.node_type == "field" and spec.member.kind == "field" then
+        spec.member.owner_scope = "lexical"
         spec.member.binding_identity = "source_position"
     end
 end
+require("tracker_hud.adapters.lua.source_context").register(adapter)
 return adapter

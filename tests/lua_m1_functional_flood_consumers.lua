@@ -55,7 +55,7 @@ local function run()
         local result={}
         for _,m in ipairs(ms) do if m.kind==kind and m.name==name and (not line or m.line==line) then result[#result+1]=m end end
         table.sort(result,function(a,b) return (a.source_start_column or -1)<(b.source_start_column or -1) end)
-        assert(nth and result[nth] or (#result==1 and result[1]),"Missing/ambiguous "..name)
+        assert((nth~=nil and result[nth]~=nil) or (nth==nil and #result==1),"Missing/ambiguous "..name)
         return result[nth or 1]
     end
     local function view(line,col,all)
@@ -89,7 +89,7 @@ local function run()
             and api.nvim_buf_get_changedtick(buf)==tick and api.nvim_get_current_win()==win
             and vim.deep_equal(api.nvim_win_get_cursor(win),{line,col}),"capture changed source identity")
         for _,m in ipairs(chosen) do
-            if m.kind=="local" or m.kind=="assignment" or m.kind=="return_value" then
+            if m.kind=="local" or m.kind=="assignment" or m.kind=="return_value" or m.kind=="field" then
                 local t=targets[m.id]
                 expect(t and t.source_line==m.line and t.source_column==m.source_start_column,"HUD target differs: "..m.id)
             end
@@ -143,6 +143,33 @@ local function run()
     local _,final=view(18,7,false)
     expect(vim.deep_equal(final,original),"recovery did not restore original prepared state")
     expect(vim.deep_equal(api.nvim_buf_get_lines(buf,0,-1,false),source),"source text changed")
+    -- Simulate an editor revision change during preparation. The public API
+    -- must refuse the stale result instead of publishing a hybrid snapshot.
+    local lua_context=require("tracker_hud.adapters.lua.source_context")
+    local prepare=lua_context.prepare
+    lua_context.prepare=function(...)
+        local result=prepare(...)
+        api.nvim_buf_set_lines(buf,0,1,false,{"local token = 0"})
+        return result
+    end
+    local ok_race,raced=pcall(contexts.get_cursor_context,buf,config)
+    lua_context.prepare=prepare
+    expect(ok_race and raced.unavailable and raced.cursor==nil,"changed revision was published as current")
+    api.nvim_buf_set_lines(buf,0,-1,false,source)
+    local _,recovered=view(18,7,false)
+    expect(vim.deep_equal(recovered,original),"revision refusal poisoned recovery cache")
+    -- The built-in engine must not reinterpret an independently registered
+    -- third-party Lua adapter, even though its filetype is also Lua.
+    local registry=require("tracker_hud.adapters.registry")
+    local external=vim.deepcopy(require("tracker_hud.adapters.lua.init"))
+    external.name="b01_external_lua"
+    registry.clear();assert(registry.register(external))
+    local untouched=contexts.get_cursor_context(buf,config)
+    expect(not untouched.unavailable,"external Lua adapter became unavailable")
+    local prepared=require("tracker_hud.symbol_snapshot")
+    for _,m in ipairs(untouched.all_scope_members or {}) do
+        expect(not prepared.has(m),"built-in source semantics applied to external adapter")
+    end
     api.nvim_buf_delete(buf,{force=true})
     print(string.format("PASS B01 HUD/Inspect/Recorder v1: %d visits, %d assertions",visits,checks))
 end

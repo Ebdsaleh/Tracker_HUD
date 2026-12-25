@@ -41,7 +41,7 @@ local function token(n, name)
 end
 local function broken(n)
     if not n or kind(n) == "ERROR" then return true end
-    local ok, missing = pcall(function() return n:is_missing() end)
+    local ok, missing = pcall(function() return n:missing() end)
     if ok and missing then return true end
     local good, errors = pcall(function() return n:has_error() end)
     return good and errors == true
@@ -89,7 +89,7 @@ end
 function M.build(root, read_text)
     assert(root and type(read_text) == "function", "Lua facts need a syntax root and text reader")
     local F = { scopes = {}, definitions = {}, events = {}, observations = {}, fields = {},
-        tables = {}, barriers = {}, calls = {}, incomplete = false, visited = 0 }
+        tables = {}, barriers = {}, calls = {}, excluded = {}, incomplete = false, visited = 0 }
     local function text(n)
         local ok, s = pcall(read_text, n)
         return ok and type(s) == "string" and s or ""
@@ -111,7 +111,7 @@ function M.build(root, read_text)
         local o = {range = name_range or M.range(n), statement = source, scope = s,
             role = role, name = name, expression = expression,
             valid = not broken(n) and source ~= nil and M.before(source.first, source.last),
-            node_type = kind(n), source_text = text(n)}
+            node_type = kind(n)}
         o.position = o.statement and o.statement.first
         F.observations[#F.observations + 1] = o
         return o
@@ -223,11 +223,19 @@ function M.build(root, read_text)
         if not n then return end
         local k, r = kind(n), M.range(n)
         if k == "ERROR" or not r then barrier(n, s, "incomplete syntax"); return end
-        local ok_missing, is_missing = pcall(function() return n:is_missing() end)
+        local ok_missing, is_missing = pcall(function() return n:missing() end)
         if ok_missing and is_missing then barrier(n, s, "incomplete syntax"); return end
         if k == "implicit_variable_declaration" or token(n, "global") then
             barrier(n, s, "unsupported declaration"); return
         elseif k == "variable_declaration" then
+            local name_list = list(n, "variable_list")
+            for _, child in ipairs(children(name_list)) do
+                if kind(child) == "attribute" then
+                    -- Attributes belong to a binding; they are not additional
+                    -- names or RHS positions in Lua's declaration list.
+                    F.excluded[#F.excluded + 1] = {role = "local", range = M.range(child)}
+                end
+            end
             local vals = values_for(n, s)
             for i, name in ipairs(names_in(list(n, "variable_list"))) do
                 if kind(name) == "identifier" then

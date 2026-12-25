@@ -47,7 +47,19 @@ end
 
 function M.new(facts, raw_members)
     assert(type(facts) == "table" and facts.root, "Lua snapshot needs complete source facts")
-    local S = {facts = facts, records = {}, by_raw = {}, reasons = {}, raw = raw_members or {}}
+    local canonical_raw = {}
+    for _, raw in ipairs(raw_members or {}) do
+        local excluded = false
+        for _, nonbinding in ipairs(facts.excluded or {}) do
+            if raw.kind == nonbinding.role and nonbinding.range
+                and raw.line == nonbinding.range.first[1]
+                and raw.source_start_column == nonbinding.range.first[2] then
+                excluded = true; break
+            end
+        end
+        if not excluded then canonical_raw[#canonical_raw + 1] = raw end
+    end
+    local S = {facts = facts, records = {}, by_raw = {}, reasons = {}, raw = canonical_raw}
     local mapped, mapped_ambiguous, associated, definitions, events_by_name = {}, {}, {}, {}, {}
     for _, d in ipairs(facts.definitions) do
         local list = definitions[d.name] or {}; definitions[d.name] = list; list[#list + 1] = d
@@ -172,9 +184,9 @@ function M.new(facts, raw_members)
             return unknown("captured runtime value", declaration)
         end
         if not best or not last then return unknown("external/global value") end
-        if uncertain then return unknown("conditional or incomplete write", best) end
+        if uncertain then return unknown("conditional or incomplete write") end
         local obstruction = barrier_between(scope, last, at, false)
-        if obstruction then return unknown(obstruction, best) end
+        if obstruction then return unknown(obstruction) end
         local can_change_at_call = not declaration
         if declaration then
             for _, e in ipairs(events_by_name[name] or {}) do
@@ -189,11 +201,25 @@ function M.new(facts, raw_members)
                 if c.scope.fn == scope.fn and c.range
                     and position.at_or_before(last, c.range.first)
                     and position.at_or_before(c.range.last, at) then
-                    return unknown("possible binding mutation by call", best)
+                    return unknown("possible binding mutation by call")
                 end
             end
         end
         if not declaration then
+            -- _ENV/_G property writes may replace a global without a direct
+            -- identifier assignment. Retain unknown rather than stale source
+            -- certainty; neither environment aliases nor metatables execute.
+            for _, e in ipairs(facts.events) do
+                local t = e.target
+                if t and t.base and t.base.kind == "identifier"
+                    and (t.base.name == "_ENV" or t.base.name == "_G")
+                    and e.scope.fn == scope.fn and e.statement
+                    and position.at_or_before(last, e.statement.first)
+                    and position.before(e.statement.first, at)
+                    and (not t.key or t.key == "s:" .. name) then
+                    return unknown("possible environment field mutation")
+                end
+            end
             for _, e in ipairs(events_by_name._ENV or {}) do
                 if e.scope.fn == scope.fn and e.statement
                     and position.at_or_before(last, e.statement.first)
@@ -235,7 +261,7 @@ function M.new(facts, raw_members)
             end
         end
         if ambiguous then return unknown("ambiguous table write") end
-        if conditional then return unknown("conditional/dynamic table write", candidate) end
+        if conditional then return unknown("conditional/dynamic table write") end
         local obstruction = barrier_between(scope, t.range.last, at, true)
         if obstruction then return unknown(obstruction) end
         if not candidate then return unknown("field not source-observed") end
@@ -295,7 +321,7 @@ function M.new(facts, raw_members)
             m.resolved_symbol = {
                 member_id = target.id, name = target.name, kind = target.kind, line = target.line,
                 type_label = v.kind == "unknown" and "<unknown>" or v.kind,
-                value_label = label(target_value, v.target), value_kind = v.kind,
+                value_label = v.kind == "unknown" and "<unknown>" or label(target_value, v.target), value_kind = v.kind,
                 value_text = te.text, value_start_line = tr and tr.first[1],
                 value_end_line = tr and tr.last[1], value_start_column = tr and tr.first[2],
                 value_end_column = tr and tr.last[2],

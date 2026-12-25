@@ -22,7 +22,8 @@ local function run()
             if m.kind == kind and m.name == name and (not line or m.line == line) then found[#found + 1] = m end
         end
         table.sort(found, function(a,b) return (a.source_start_column or -1) < (b.source_start_column or -1) end)
-        assert(occurrence and found[occurrence] or (#found == 1 and found[1]),
+        assert((occurrence ~= nil and found[occurrence] ~= nil)
+            or (occurrence == nil and #found == 1),
             "missing/ambiguous " .. kind .. " " .. name .. ": " .. #found)
         return found[occurrence or 1]
     end
@@ -67,6 +68,14 @@ local function run()
     case("attribute names do not consume RHS slots", function()
         local ms = parse({"local a <const>, b = 11, 22", "local observed = b"})
         value(ms, "b", "22", "number"); value(ms,"observed","b -> 22","number")
+        local locals = 0
+        for _, m in ipairs(ms) do
+            if m.kind == "local" then
+                locals = locals + 1
+                expect(m.name == "a" or m.name == "b" or m.name == "observed", "attribute emitted as a phantom local")
+            end
+        end
+        expect(locals == 3, "declaration list lost or invented a binding")
     end)
     case("multiple return tails are unknown; parentheses truncate", function()
         local ms = parse({"local a, b = produce()", "local c, d = (produce())"})
@@ -86,10 +95,22 @@ local function run()
     case("conditional branch writes remain unknown after join", function()
         local ms = parse({"local x = 1", "if flag then x = 2 else x = 3 end", "local outside = x"})
         expect(only(ms,"local","outside").type_label=="<unknown>","selected an unexecuted branch")
+        expect(only(ms,"local","outside").resolved_symbol==nil,"conditional join falsely selected one write occurrence")
     end)
     case("same-function write to captured binding and nonexecution outside", function()
         local ms = parse({"local x = 1", "local function f()", "  x = 3", "  local inside = x", "end", "local outside = x"})
         value(ms,"inside","x -> 3","number"); value(ms,"outside","x -> 1","number")
+    end)
+    case("captured source identity never exports a known invocation value",function()
+        local ms=parse({"local captured = 17", "local function f() local inside = captured end"})
+        local inside=only(ms,"local","inside")
+        expect(inside.type_label=="<unknown>" and inside.resolved_symbol
+            and inside.resolved_symbol.member_id==only(ms,"local","captured").id,
+            "captured source binding identity missing")
+        expect(inside.resolved_symbol.value_kind=="unknown"
+            and inside.resolved_symbol.type_label=="<unknown>"
+            and inside.resolved_symbol.value_label=="<unknown>",
+            "captured uncertainty leaked a known value through consumer metadata")
     end)
     case("parameter lifetime and unknown runtime value", function()
         local ms = parse({"local x = 17", "local function f(x)", "  local inside = x", "end", "local outside = x"})
@@ -125,6 +146,9 @@ local function run()
         local ms = parse({"local a = {x=1}; local b = {x=2}", "local first = a.x", "local second = b.x"})
         local a,b=only(ms,"field","x",1,1),only(ms,"field","x",1,2)
         expect(a.id~=b.id,"same-row table field IDs collapsed")
+        expect(a.kind=="field" and b.kind=="field" and #a.structural_path>0 and #b.structural_path>0
+            and a.structural_scope_start_column~=b.structural_scope_start_column,
+            "field occurrence repair lost independent table ownership")
         value(ms,"first","a.x -> 1","number");value(ms,"second","b.x -> 2","number")
     end)
     case("table rebinding preserves old alias object", function()
@@ -148,6 +172,26 @@ local function run()
         local ms = parse({"answer = 1", "_ENV = other", "local observed = answer"})
         expect(only(ms,"local","observed").type_label=="<unknown>","environment change ignored")
     end)
+    case("environment field writes do not leave stale global certainty", function()
+        for _, statement in ipairs({"_ENV.answer = 2", "_G.answer = 2", "_ENV[key] = 2"}) do
+            local ms = parse({"answer = 1", statement, "local observed = answer"})
+            expect(only(ms,"local","observed").type_label=="<unknown>","environment property write ignored")
+        end
+        local ms = parse({"answer = 1", "do local _ENV = {}; answer = 2; local inside = answer end", "local outside = answer"})
+        value(ms,"inside","answer -> 2","number"); value(ms,"outside","answer -> 1","number")
+    end)
+    case("snapshot text reader preserves UTF-8 byte ranges and multiline source",function()
+        local lines={"local name = 'é'", "local t = {", "  label = name,", "  text = [[first", "second]]", "}", "return t"}
+        api.nvim_buf_set_lines(buf,0,-1,false,lines)
+        local root=assert(parser:parse()[1]):root()
+        expect(not root:has_error(),"UTF-8/multiline fixture malformed")
+        local read=require("tracker_hud.adapters.lua.source_context").reader(buf)
+        local function verify(n)
+            expect(read(n)==vim.treesitter.get_node_text(n,buf),"snapshot byte slice differs from parser range")
+            for child in n:iter_children() do verify(child) end
+        end
+        verify(root)
+    end)
     case("errors do not reuse the last valid snapshot", function()
         parse({"local value = 1", "local result = value"})
         local _,snapshot,f = parse({"local value = 1", "local value =", "return value"},true)
@@ -167,8 +211,10 @@ local function run()
         parse({"_G."..key.." = true", "error('do not execute analysed source')"})
         expect(rawget(_G,key)==nil,"analysed source executed")
     end)
+    local language=vim.treesitter.language.inspect("lua")
     print("B01 PARSER PROVENANCE " .. vim.json.encode({nvim=vim.version(),
-        parser_files=api.nvim_get_runtime_file("parser/lua.*",true), language=vim.treesitter.language.inspect("lua")}))
+        parser_files=api.nvim_get_runtime_file("parser/lua.*",true),
+        language={abi_version=language.abi_version,metadata=language.metadata,state_count=language.state_count}}))
     print(string.format("B01 PARSER SUMMARY: %d cases; %d assertions; %d failures",cases,checks,#failures))
     api.nvim_buf_delete(buf,{force=true})
     for _, failure in ipairs(failures) do io.stderr:write(failure.."\n") end

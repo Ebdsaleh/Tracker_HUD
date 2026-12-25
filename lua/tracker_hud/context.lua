@@ -3,6 +3,7 @@
 local collection = require("tracker_hud.context.collection")
 local engine = require("tracker_hud.context_engine")
 local lua_source = require("tracker_hud.adapters.lua.source_context")
+local registry = require("tracker_hud.adapters.registry")
 local M = {}
 for k, v in pairs(collection) do M[k] = v end
 local function unavailable(reason)
@@ -14,6 +15,9 @@ function M.get_cursor_context(bufnr, config, opts)
     if bufnr == 0 then bufnr = vim.api.nvim_get_current_buf() end
     if type(bufnr) ~= "number" or not vim.api.nvim_buf_is_valid(bufnr)
         or not vim.api.nvim_buf_is_loaded(bufnr) or vim.bo[bufnr].filetype ~= "lua" then
+        return collection.get_cursor_context(bufnr, config, opts)
+    end
+    if not lua_source.owns(registry.get_adapter("lua")) then
         return collection.get_cursor_context(bufnr, config, opts)
     end
     local api = vim.api
@@ -31,12 +35,18 @@ function M.get_cursor_context(bufnr, config, opts)
     local context = collection.get_cursor_context(bufnr, config, opts)
     if not intact() then return unavailable("Tracker HUD Lua source changed during collection") end
     if context.unavailable then return context end
+    -- Only the built-in Lua adapter opts into this engine. External/custom
+    -- Lua adapters keep their established collection and enrichment path.
+    local adapter = registry.get_adapter("lua")
+    if not lua_source.owns(adapter) then return context end
     local ok, result = pcall(function()
         local tree = assert(vim.treesitter.get_parser(bufnr, "lua"):parse()[1], "no Lua tree")
         return lua_source.prepare(context, bufnr, tree:root(), tick,
-            function(node) return vim.treesitter.get_node_text(node, bufnr) end)
+            lua_source.reader(bufnr))
     end)
-    if not intact() then return unavailable("Tracker HUD Lua source changed during enrichment") end
+    if not intact() or registry.get_adapter("lua") ~= adapter then
+        return unavailable("Tracker HUD Lua source or adapter changed during enrichment")
+    end
     if not ok then
         lua_source.clear()
         return unavailable("Tracker HUD Lua source-state unavailable: " .. tostring(result))

@@ -32,15 +32,37 @@ jobs:
             -o "$RUNNER_TEMP/m1-artifacts/nvim-v0.12.2-linux-x86_64.tar.gz"
           echo "31cf85945cb600d96cdf69f88bc68bec814acbff50863c5546adef3a1bcef260  $RUNNER_TEMP/m1-artifacts/nvim-v0.12.2-linux-x86_64.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/m1-artifacts/nvim-v0.12.2-linux-x86_64.tar.gz" -C "$RUNNER_TEMP/m1-tools"
+      - name: Build pinned cross-adapter parser controls outside the checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/m1-artifacts/extra-parsers"
+          mkdir -p "$out/parser" "$out/parser-info" "$out/licenses"
+          cc --version > "$out/compiler.txt"
+          for spec in cpp:c009222808634c1014f82438d4883753516a2c24 python:293fdc02038ee2bf0e2e206711b69c90ac0d413f; do
+            language="${spec%%:*}"
+            revision="${spec#*:}"
+            work="$RUNNER_TEMP/m1-tools/tree-sitter-$language"
+            git init --quiet "$work"
+            git -C "$work" remote add origin "https://github.com/tree-sitter/tree-sitter-$language"
+            git -C "$work" fetch --quiet --depth=1 origin "$revision"
+            git -C "$work" checkout --quiet --detach FETCH_HEAD
+            test "$(git -C "$work" rev-parse HEAD)" = "$revision"
+            test -z "$(git -C "$work" status --porcelain=v1)"
+            cc -O2 -fPIC -shared -I"$work/src" "$work/src/parser.c" "$work/src/scanner.c" -o "$out/parser/$language.so"
+            printf '%s\n' "$revision" > "$out/parser-info/$language.revision"
+            cp "$work/LICENSE" "$out/licenses/tree-sitter-$language-LICENSE"
+            (cd "$work" && sha256sum src/parser.c src/scanner.c) > "$out/parser-info/$language.source.sha256"
+            sha256sum "$out/parser/$language.so" > "$out/parser-info/$language.binary.sha256"
+          done
       - name: Run bounded source/installed identity and Lua tranche
         shell: bash
         run: |
           set -euo pipefail
-          mode=()
-          if [ ! -f tests/lua_m1_functional_flood_consumers.lua ]; then mode=(--bootstrap); fi
           python3 tests/run_lua_m1_isolated.py \
             --nvim "$RUNNER_TEMP/m1-tools/nvim-linux-x86_64/bin/nvim" \
-            --output "$RUNNER_TEMP/m1-artifacts/results" "${mode[@]}"
+            --parser-root "$RUNNER_TEMP/m1-artifacts/extra-parsers" \
+            --output "$RUNNER_TEMP/m1-artifacts/results"
       - name: Preserve exact developer evidence and reproducible inputs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
