@@ -2183,6 +2183,14 @@ local function make_structural_member_state(state)
     result.scope_depth_filter =
         state.scope_depth_filter
 
+    -- Structural ownership changes the range, not the adapter's explicit
+    -- occurrence-identity policy. Preserve those declarations when copying
+    -- state so same-row fields are not silently collapsed.
+    if state.member_binding_identity == "source_position" then
+        result.member_is_binding = state.member_is_binding
+        result.member_binding_identity = state.member_binding_identity
+    end
+
     return result
 end
 

@@ -7,7 +7,10 @@ local function copy(t, seen)
     if type(t) ~= "table" then return t end
     seen = seen or {}; if seen[t] then return seen[t] end
     local out = {}; seen[t] = out
-    for k, v in pairs(t) do out[copy(k, seen)] = copy(v, seen) end
+    for k, v in pairs(t) do
+        local key = type(k) == "table" and copy(k, seen) or k
+        out[key] = type(v) == "table" and copy(v, seen) or v
+    end
     return out
 end
 -- Semantic values contain references to immutable observation objects. Copy

@@ -1,18 +1,22 @@
 -- Private ownership of prepared semantic records. No new Recorder v1 fields.
+-- Compare source identity directly: renderers call has() repeatedly, so avoid
+-- allocating a table and concatenated fingerprint string on every probe.
 local M = {}
 local states = setmetatable({}, {__mode = "k"})
-local function fingerprint(m)
-    return table.concat({tostring(m.id), tostring(m.kind), tostring(m.name), tostring(m.line),
-        tostring(m.source_start_column), tostring(m.source_end_line), tostring(m.source_end_column),
-        tostring(m.value_text), tostring(m.value_node_type)}, "\0")
-end
 function M.mark(member, reason)
-    states[member] = {fingerprint = fingerprint(member), reason = reason}
+    states[member] = {id = member.id, kind = member.kind, name = member.name,
+        line = member.line, first = member.source_start_column,
+        last_line = member.source_end_line, last_column = member.source_end_column,
+        text = member.value_text, node_type = member.value_node_type, reason = reason}
     return member
 end
 function M.has(member)
     local s = states[member]
-    return s ~= nil and s.fingerprint == fingerprint(member)
+    return s ~= nil and s.id == member.id and s.kind == member.kind
+        and s.name == member.name and s.line == member.line
+        and s.first == member.source_start_column and s.last_line == member.source_end_line
+        and s.last_column == member.source_end_column and s.text == member.value_text
+        and s.node_type == member.value_node_type
 end
 function M.reason(member)
     local s = states[member]
