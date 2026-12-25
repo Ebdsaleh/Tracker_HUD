@@ -1,0 +1,51 @@
+name: Lua M1 isolated developer validation
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'lua/tracker_hud/**'
+      - 'tests/lua_m1_*'
+      - 'tests/run_lua_m1_isolated.py'
+      - '.github/workflows/lua-m1-isolated.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lua-m1:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare reproducible isolated toolchain and source bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/m1-artifacts" "$RUNNER_TEMP/m1-tools"
+          git bundle create "$RUNNER_TEMP/m1-artifacts/source.bundle" HEAD
+          git rev-parse HEAD > "$RUNNER_TEMP/m1-artifacts/source-sha.txt"
+          git rev-parse 'HEAD^{tree}' > "$RUNNER_TEMP/m1-artifacts/source-tree.txt"
+          curl --fail --location --retry 2 \
+            https://github.com/neovim/neovim/releases/download/v0.12.2/nvim-linux-x86_64.tar.gz \
+            -o "$RUNNER_TEMP/m1-artifacts/nvim-v0.12.2-linux-x86_64.tar.gz"
+          echo "31cf85945cb600d96cdf69f88bc68bec814acbff50863c5546adef3a1bcef260  $RUNNER_TEMP/m1-artifacts/nvim-v0.12.2-linux-x86_64.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/m1-artifacts/nvim-v0.12.2-linux-x86_64.tar.gz" -C "$RUNNER_TEMP/m1-tools"
+      - name: Run bounded source/installed identity and Lua tranche
+        shell: bash
+        run: |
+          set -euo pipefail
+          mode=()
+          if [ ! -f tests/lua_m1_functional_flood_consumers.lua ]; then mode=(--bootstrap); fi
+          python3 tests/run_lua_m1_isolated.py \
+            --nvim "$RUNNER_TEMP/m1-tools/nvim-linux-x86_64/bin/nvim" \
+            --output "$RUNNER_TEMP/m1-artifacts/results" "${mode[@]}"
+      - name: Preserve exact developer evidence and reproducible inputs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lua-m1-isolated-${{ github.sha }}
+          path: ${{ runner.temp }}/m1-artifacts/
+          if-no-files-found: error
+          retention-days: 7
