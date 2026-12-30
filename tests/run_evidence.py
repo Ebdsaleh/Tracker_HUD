@@ -21,7 +21,7 @@ import zipfile
 
 # The Windows entry uses Python -I. Import only these adjacent owned helpers.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from evidence_plan import PROFILES
+from evidence_plan import PROFILES, validate_profile
 from evidence_support import (Blocked, EvidenceError, capture, clean_environment,
                               desktop_known_folder, file_digest, git_output,
                               package_evidence, publish_pair, same_source, source_identity, utc)
@@ -102,6 +102,7 @@ def staged_inputs(stage: Path, tests: list[str]) -> list[dict]:
 def run(args: argparse.Namespace, source: Path | None = None) -> int:
     root = (source or Path(__file__).resolve().parents[1]).resolve()
     plan = PROFILES[args.profile]
+    validate_profile(plan)
     tests = list(plan["tests"])
     if len(tests) != len(set(tests)):
         raise EvidenceError("Duplicate required case ID")

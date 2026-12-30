@@ -20,12 +20,14 @@ standalone executable; otherwise the existing PATH is used. Missing tools
 produce BLOCKED rather than an implicit installation. No source SHA needs to be
 entered. Only the actual clean `dev` worktree is admitted.
 
-The default `lua-m1` plan runs 20 explicit developer regression files, including
+The default `lua-m1` plan runs 17 explicit developer regression files, including
 parser-backed source histories and HUD/Inspect/Recorder consistency. It is **not**
 the full cumulative Windows suite or a release acceptance gate. The declared
-`--profile lua-m1-cross` adds five C/C++/Python control files and needs an explicit
+`--profile lua-m1-cross` adds eight C/C++/Python control files and needs an explicit
 standalone parser bundle (`--parser-root`, or `TRACKER_HUD_EVIDENCE_PARSER_ROOT`).
 The evidence command will not borrow parsers from a personal Lazy checkout.
+The C/C++ snapshot and lexical-shadow controls are declared cross-adapter
+prerequisites, not Lua-only cases; all 25 files remain mandatory in that profile.
 
 Portable developer invocation (not Windows-native proof):
 

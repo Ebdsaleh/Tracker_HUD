@@ -343,6 +343,21 @@ class EvidenceContract(unittest.TestCase):
         self.assertNotIn("runtimepath:append",script)
         self.assertIn("--noplugin",command)
 
+    def test_profiles_preserve_cases_and_declare_real_parser_requirements(self):
+        from evidence_plan import LUA_M1, CROSS_ADAPTER, PROFILES, validate_profile
+        self.assertEqual((len(LUA_M1), len(CROSS_ADAPTER)), (17, 8))
+        self.assertEqual(len(set(LUA_M1 + CROSS_ADAPTER)), 25)
+        self.assertEqual(PROFILES["lua-m1-cross"]["tests"], LUA_M1 + CROSS_ADAPTER)
+        for plan in PROFILES.values():
+            validate_profile(plan)
+        self.assertNotIn("analysis_snapshot_contract_smoke.lua", LUA_M1)
+        self.assertIn("analysis_snapshot_contract_smoke.lua", CROSS_ADAPTER)
+        invalid = {"tests": ["analysis_snapshot_contract_smoke.lua"], "parsers": ["lua", "c"]}
+        with self.assertRaisesRegex(ValueError, "cpp"):
+            validate_profile(invalid)
+        with self.assertRaisesRegex(ValueError, "Empty/duplicate"):
+            validate_profile({"tests": ["one.lua", "one.lua"], "parsers": ["lua"]})
+
     def test_dispatch_precedes_legacy_mutations(self):
         source=Path(__file__).resolve().parents[1]
         body=(source/"tracker_full.bat").read_text()
