@@ -2,6 +2,13 @@
 setlocal EnableExtensions DisableDelayedExpansion
 set "ERRORLEVEL="
 
+rem Evidence dispatch MUST precede every legacy pull/profile operation.
+if /i "%~1"=="evidence" goto :evidence
+if not "%~1"=="" (
+    echo [BLOCKED] Unknown command. Use tracker_full.bat evidence or no arguments.
+    exit /b 2
+)
+
 rem Tracker_HUD full ERIDU maintenance gate.
 rem Intended for the Visual Studio 2022 Native Tools Command Prompt.
 rem Pure cmd.exe / batch: no PowerShell dependency.
@@ -86,3 +93,21 @@ if not "%TRACKER_HUD_LAST_PUBLISH_VERDICT%"=="GREEN" echo Intended destination (
 if not "%TRACKER_HUD_LAST_PUBLISH_VERDICT%"=="GREEN" echo Visible recoverable transcript: "%TRACKER_HUD_LAST_RECOVERY%"
 popd
 exit /b %TRACKER_HUD_EXIT%
+
+:evidence
+rem Developer-owned isolated Lua M1 evidence. No pull, checkout of this
+rem worktree, Lazy sync, personal profile change or owner-entered SHA.
+py -3 -I -c "import sys;sys.exit(0 if sys.version_info >= (3,10) else 2)" >nul 2>&1
+if not errorlevel 1 goto :evidence_py
+python -I -c "import sys;sys.exit(0 if sys.version_info >= (3,10) else 2)" >nul 2>&1
+if not errorlevel 1 goto :evidence_python
+echo [BLOCKED] Python 3.10+ is unavailable. No evidence ZIP was created.
+exit /b 2
+
+:evidence_py
+py -3 -I "%~dp0tests\run_evidence.py" %*
+exit /b %errorlevel%
+
+:evidence_python
+python -I "%~dp0tests\run_evidence.py" %*
+exit /b %errorlevel%

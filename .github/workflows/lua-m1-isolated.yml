@@ -6,6 +6,8 @@ on:
       - 'lua/tracker_hud/**'
       - 'tests/lua_m1_*'
       - 'tests/run_lua_m1_isolated.py'
+      - 'tests/*evidence*'
+      - 'tracker_full.bat'
       - '.github/workflows/lua-m1-isolated.yml'
   workflow_dispatch:
 permissions:
@@ -63,11 +65,89 @@ jobs:
             --nvim "$RUNNER_TEMP/m1-tools/nvim-linux-x86_64/bin/nvim" \
             --parser-root "$RUNNER_TEMP/m1-artifacts/extra-parsers" \
             --output "$RUNNER_TEMP/m1-artifacts/results"
+      - name: Exercise the source-pinned evidence workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I tests/run_evidence.py evidence --profile lua-m1-cross \
+            --nvim "$RUNNER_TEMP/m1-tools/nvim-linux-x86_64/bin/nvim" \
+            --parser-root "$RUNNER_TEMP/m1-artifacts/extra-parsers" \
+            --output-dir "$RUNNER_TEMP/m1-artifacts" \
+            --scratch-dir "$RUNNER_TEMP/m1-evidence"
       - name: Preserve exact developer evidence and reproducible inputs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: lua-m1-isolated-${{ github.sha }}
           path: ${{ runner.temp }}/m1-artifacts/
+          if-no-files-found: error
+          retention-days: 7
+
+  windows-evidence:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare a pinned standalone developer toolchain
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $actual = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $actual -ne '${{ github.sha }}') { throw 'CI source pin mismatch' }
+          $branch = (git symbolic-ref --quiet --short HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $branch -ne 'dev') { throw 'CI must run on the existing dev ref' }
+          $out = Join-Path $env:RUNNER_TEMP 'm1-windows-artifacts'
+          $tools = Join-Path $env:RUNNER_TEMP 'm1-windows-tools'
+          New-Item -ItemType Directory -Path $out,$tools -Force | Out-Null
+          $archive = Join-Path $tools 'nvim-win64.zip'
+          Invoke-WebRequest 'https://github.com/neovim/neovim/releases/download/v0.12.2/nvim-win64.zip' -OutFile $archive
+          $digest = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant()
+          if ($digest -ne '23fe150edbcc976eabe55092e1e9d2e5e237afde69553d170e936f776b405d53') { throw 'Neovim package hash mismatch' }
+          Expand-Archive -LiteralPath $archive -DestinationPath $tools
+          $nvim = Join-Path $tools 'nvim-win64\bin\nvim.exe'
+          if (-not (Test-Path -LiteralPath $nvim -PathType Leaf)) { throw 'Pinned Neovim executable missing' }
+          "TRACKER_HUD_EVIDENCE_NVIM=$nvim" >> $env:GITHUB_ENV
+          "TRACKER_HUD_CI_EVIDENCE=$out" >> $env:GITHUB_ENV
+          # Provision only the disposable runner's Desktop, not an owner profile.
+          $desktop = [Environment]::GetFolderPath('Desktop')
+          if (-not $desktop) { throw 'Windows Desktop folder could not be resolved' }
+          New-Item -ItemType Directory -Path $desktop -Force | Out-Null
+          "TRACKER_HUD_CI_DESKTOP=$desktop" >> $env:GITHUB_ENV
+          "$digest  nvim-win64.zip" | Set-Content -Encoding ascii (Join-Path $out 'nvim-package.sha256')
+          $actual | Set-Content -Encoding ascii (Join-Path $out 'source-sha.txt')
+      - name: Run the actual no-argument evidence entry in Windows CMD
+        shell: cmd
+        run: |
+          call tracker_full.bat evidence > "%TRACKER_HUD_CI_EVIDENCE%\dispatcher.log" 2>&1
+          set "RESULT=%ERRORLEVEL%"
+          type "%TRACKER_HUD_CI_EVIDENCE%\dispatcher.log"
+          echo %RESULT%> "%TRACKER_HUD_CI_EVIDENCE%\dispatcher-exit.txt"
+          exit /b %RESULT%
+      - name: Verify and retain native delivery without rerunning tests
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not $env:TRACKER_HUD_CI_EVIDENCE) { throw 'Toolchain preparation did not finish' }
+          $archives = @(Get-ChildItem -LiteralPath $env:TRACKER_HUD_CI_DESKTOP -Filter 'TrackerHUD_*.zip' -File)
+          if ($archives.Count -ne 1) { throw "Expected one current CI evidence archive; got $($archives.Count)" }
+          $archive = $archives[0]
+          $side = $archive.FullName + '.sha256'
+          $hash = (Get-FileHash -Algorithm SHA256 $archive.FullName).Hash.ToLowerInvariant()
+          $expected = $hash + '  ' + $archive.Name + "`n"
+          if ([IO.File]::ReadAllText($side) -cne $expected) { throw 'Native sidecar verification failed' }
+          Copy-Item -LiteralPath $archive.FullName,$side -Destination $env:TRACKER_HUD_CI_EVIDENCE
+          $status = @(git --no-optional-locks -c core.fsmonitor=false status --porcelain=v1 --untracked-files=all)
+          if ($LASTEXITCODE -ne 0 -or $status.Count -ne 0) { throw 'CI evidence changed source checkout' }
+          if ((git rev-parse HEAD).Trim() -ne '${{ github.sha }}') { throw 'Postflight CI source pin mismatch' }
+      - name: Preserve Windows evidence even on RED or BLOCKED
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lua-m1-windows-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/m1-windows-artifacts/
           if-no-files-found: error
           retention-days: 7
