@@ -3,6 +3,7 @@
 local position = require("tracker_hud.adapters.lua.source_facts")
 local prepared = require("tracker_hud.symbol_snapshot")
 local keys = require("tracker_hud.adapters.lua.source_keys")
+local indices = require("tracker_hud.adapters.lua.source_index")
 local M = {}
 local function copy(t, seen)
     if type(t) ~= "table" then return t end
@@ -73,18 +74,11 @@ function M.new(facts, raw_members)
             local list = events_by_name[e.target.name] or {}; events_by_name[e.target.name] = list; list[#list + 1] = e
         end
     end
-    local observation_index = {}
-    for _, o in ipairs(facts.observations) do
-        if type(o.name) == "string" then
-            local key = o.role .. "\0" .. o.name
-            local bucket = observation_index[key] or {}; observation_index[key] = bucket
-            bucket[#bucket + 1] = o
-        end
-    end
+    local observations_at = indices.observations(facts.observations)
     -- Match exact occurrences, never nearest-line guesses or row-order suffixes.
     for _, m in ipairs(S.raw) do
         local best, score, ambiguous
-        for _, o in ipairs(observation_index[tostring(m.kind) .. "\0" .. tostring(m.name)] or {}) do
+        for _, o in ipairs(observations_at(m)) do
             local n = match_score(o, m)
             if n and (not score or n > score) then best, score, ambiguous = o, n, false
             elseif n and n == score and o ~= best then ambiguous = true end
@@ -132,6 +126,7 @@ function M.new(facts, raw_members)
         end
         return nil, nil, why
     end
+    local history = indices.events(facts.events, identity)
     local function conditional_between(from, to)
         while from and not ancestor(from, to) do
             if from.conditional then return true end
@@ -171,15 +166,12 @@ function M.new(facts, raw_members)
         local best, tie = declaration, false
         local last = declaration and declaration.activation
         local uncertain = false
-        for _, e in ipairs(events_by_name[name] or {}) do
-            local eid = identity(name, e.scope, e.position)
-            if eid == id and e.scope.fn == scope.fn and e.statement
-                and position.at_or_before(e.statement.last, at) then
-                if not last or position.before(last, e.statement.last) then
-                    best, last, tie = e, e.statement.last, false
-                    uncertain = not e.valid or conditional_between(e.scope, scope)
-                elseif same_position(last, e.statement.last) and e ~= best then tie = true end
-            end
+        local event, simultaneous = history.latest(id, scope.fn, at)
+        if event then
+            if not last or position.before(last, event.statement.last) then
+                best, last, tie = event, event.statement.last, simultaneous
+                uncertain = not event.valid or conditional_between(event.scope, scope)
+            elseif same_position(last, event.statement.last) and event ~= best then tie = true end
         end
         if tie then return unknown("ambiguous simultaneous write") end
         if best == declaration and declaration and declaration.scope.fn ~= scope.fn then
@@ -191,15 +183,7 @@ function M.new(facts, raw_members)
         if uncertain then return unknown("conditional or incomplete write") end
         local obstruction = barrier_between(scope, last, at, false)
         if obstruction then return unknown(obstruction) end
-        local can_change_at_call = not declaration
-        if declaration then
-            for _, e in ipairs(events_by_name[name] or {}) do
-                if e.scope.fn ~= declaration.scope.fn then
-                    local written = identity(name, e.scope, e.position)
-                    if written == id then can_change_at_call = true; break end
-                end
-            end
-        end
+        local can_change_at_call = not declaration or history.captured[id] == true
         if can_change_at_call then
             for _, c in ipairs(facts.calls) do
                 if c.scope.fn == scope.fn and c.range

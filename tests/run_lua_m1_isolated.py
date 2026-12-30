@@ -39,7 +39,7 @@ EXISTING = [
     "c_cpp_pointer_same_line_binding_identity_smoke.lua",
 ]
 NEW = ["lua_m1_functional_flood_unit.lua", "lua_m1_functional_flood_parser.lua",
-       "lua_m1_functional_flood_consumers.lua"]
+       "lua_m1_functional_flood_consumers.lua", "lua_m1_b02_parser.lua", "lua_m1_b02_consumers.lua"]
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)

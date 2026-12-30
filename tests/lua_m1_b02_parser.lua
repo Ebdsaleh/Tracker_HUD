@@ -181,6 +181,22 @@ local function run()
         local restored=parse({"local t={1,x=2}","local result=t.x"})
         expect(vim.deep_equal(good,restored),"edit/revert changed immutable identity")
     end)
+    case("indexed histories retain earlier writes and simultaneous ambiguity",function()
+        local all=parse({"local v=0", "v=1; local first=v; v=2; local second=v", "v,v=3,4", "local ambiguous=v"})
+        value(all,"first","number","-> 1");value(all,"second","number","-> 2");unknown(all,"ambiguous")
+    end)
+    case("indexed occurrence matching does not depend on record order",function()
+        local all,s,f=parse({"local t={x=1};local u={x=2}","local a=t.x;local b=u.x"})
+        local reverse={}
+        for i=#s.raw,1,-1 do reverse[#reverse+1]=vim.deepcopy(s.raw[i]) end
+        local _,other=states.new(f,reverse):project(reverse)
+        local by_id={};for _,m in ipairs(all) do by_id[m.id]=m end
+        for _,m in ipairs(other) do expect(vim.deep_equal(m,by_id[m.id]),"indexed snapshot changed after record permutation") end
+    end)
+    case("open tail with trailing comment stays uncertain",function()
+        local all=parse({"local t={1,produce() -- trailing comment", "}", "local first=t[1]", "local tail=t[3]"})
+        value(all,"first","number","-> 1");unknown(all,"tail")
+    end)
     print(string.format("B02 PARSER SUMMARY: %d cases; %d assertions; %d failures",cases,checks,#failures))
     for _,f in ipairs(failures) do io.stderr:write(f.."\n") end
     api.nvim_buf_delete(buf,{force=true})
