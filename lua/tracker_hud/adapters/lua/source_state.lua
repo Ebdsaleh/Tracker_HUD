@@ -2,6 +2,7 @@
 -- resolves source evidence, not runtime execution. Inputs remain untouched.
 local position = require("tracker_hud.adapters.lua.source_facts")
 local prepared = require("tracker_hud.symbol_snapshot")
+local keys = require("tracker_hud.adapters.lua.source_keys")
 local M = {}
 local function copy(t, seen)
     if type(t) ~= "table" then return t end
@@ -235,40 +236,74 @@ function M.new(facts, raw_members)
         v.target = best
         return v
     end
-    table_field = function(base, key, scope, at, depth)
+    -- Keys are evaluated from the same lexical source snapshot as values,
+    -- at construction/write time, never at the later read's environment.
+    local constructor_keys, write_keys = {}, {}
+    local function source_key(holder, scope, at, depth, cache)
+        if holder.key then return holder.key end
+        if cache[holder] ~= nil then return cache[holder] or nil end
+        local v = holder.key_expression and evaluate(holder.key_expression, scope, at, depth + 1)
+        local key = v and keys.from_value(v.kind, v.text)
+        cache[holder] = key or false
+        return key
+    end
+    table_field = function(base, key, key_expression, scope, at, depth)
+        if not key and key_expression then
+            local v = evaluate(key_expression, scope, at, depth + 1)
+            key = keys.from_value(v.kind, v.text)
+        end
         if not key then return unknown("dynamic table key") end
         local owner = evaluate(base, scope, at, depth + 1)
         if not owner.table_id then return unknown("unknown table receiver") end
         local t = facts.tables[owner.table_id]
         if not t then return unknown("missing table provenance") end
-        local candidate, last, ambiguous, conditional
+        local candidate, last, ambiguous, conditional = nil, t.range.last, false, false
         for _, f in ipairs(t.entries) do
-            if not f.key then return unknown("computed/implicit table field") end
-            if f.key == key then
+            local field_key = source_key(f, t.scope or f.scope, t.range.first, depth, constructor_keys)
+            if not field_key then conditional = true end
+            if field_key == key then
                 if candidate then ambiguous = true end
-                candidate, last = f, t.range.last
+                candidate = f
             end
         end
-        if ambiguous then return unknown("duplicate constructor keys") end
+        -- A last unparenthesized call/vararg may contribute an unknown number
+        -- of list entries; it cannot collide with preceding or string keys.
+        if keys.in_open_tail(key, t.open_tail) then conditional = true end
         for _, e in ipairs(facts.events) do
             local target = e.target
-            if target and (target.kind == "dot_index_expression" or target.kind == "bracket_index_expression")
-                and e.scope.fn == scope.fn and e.statement and position.at_or_before(e.statement.last, at) then
+            if target and (target.kind == "dot_index_expression" or target.kind == "bracket_index_expression"
+                or target.kind == "method_index_expression")
+                and e.scope.fn == scope.fn and e.statement
+                and position.at_or_before(t.range.last, e.statement.first)
+                and position.at_or_before(e.statement.last, at) then
                 local receiver = evaluate(target.base, e.scope, e.position, depth + 1)
-                if receiver.table_id == t.id and (not target.key or target.key == key) then
+                local field_key = source_key(target, e.scope, e.position, depth, write_keys)
+                -- An unknown receiver may alias this object. A proven distinct
+                -- constructor does not. Do not keep stale certainty just
+                -- because an alias relationship could not be resolved.
+                local same = receiver.table_id == t.id
+                local possible = same or receiver.kind == "unknown"
+                if possible and (not field_key or field_key == key) then
                     if not last or position.before(last, e.statement.last) then
                         candidate, last, ambiguous = e, e.statement.last, false
-                        conditional = not target.key or not e.valid or conditional_between(e.scope, scope)
+                        conditional = not same or not field_key or not e.valid
+                            or conditional_between(e.scope, scope)
                     elseif same_position(last, e.statement.last) and candidate ~= e then ambiguous = true end
                 end
             end
         end
-        if ambiguous then return unknown("ambiguous table write") end
-        if conditional then return unknown("conditional/dynamic table write") end
+        if ambiguous then return unknown("ambiguous table write/constructor key") end
+        if conditional then return unknown("conditional/dynamic table write or key") end
         local obstruction = barrier_between(scope, t.range.last, at, true)
         if obstruction then return unknown(obstruction) end
         if not candidate then return unknown("field not source-observed") end
-        local v = observe(candidate, depth + 1); v.target = candidate; return v
+        local v = observe(candidate, depth + 1)
+        if candidate.implicit and not mapped[candidate] then
+            -- The generic collector need not emit array-slot member rows.
+            -- Keep source-derived values without inventing a jump/declaration.
+            v.target, v.source_only = nil, true
+        else v.target = candidate end
+        return v
     end
     evaluate = function(e, scope, at, depth)
         if not e or e.valid == false or depth > 64 then return unknown("incomplete/deep expression") end
@@ -279,8 +314,9 @@ function M.new(facts, raw_members)
             return {kind = "table", text = "table", table_id = e.table_id, range = e.range}
         end
         if e.kind == "function_definition" then return {kind = "function", text = "function"} end
-        if e.kind == "dot_index_expression" or e.kind == "bracket_index_expression" then
-            return table_field(e.base, e.key, scope, at, depth + 1)
+        if e.kind == "dot_index_expression" or e.kind == "bracket_index_expression"
+            or e.kind == "method_index_expression" then
+            return table_field(e.base, e.key, e.key_expression, scope, at, depth + 1)
         end
         return unknown(e.reason or "runtime/computed expression")
     end
@@ -291,7 +327,7 @@ function M.new(facts, raw_members)
             return r and (v.kind .. " [" .. r.first[1] .. " - " .. r.last[1] .. "]") or v.kind
         end
         local raw = o and o.expression and flat(o.expression.text)
-        if v.target and raw then return raw .. " -> " .. (flat(v.text) or "<unknown>") end
+        if (v.target or v.source_only) and raw then return raw .. " -> " .. (flat(v.text) or "<unknown>") end
         return flat(v.text) or "<unknown>"
     end
     local function decorate(raw, o)
@@ -357,7 +393,8 @@ function M.new(facts, raw_members)
         return view, all
     end
     function S:lookup(name, scope, at)
-        return named(name, scope or facts.root, at, 0)
+        -- Public queries must not expose the memoized observation graph.
+        return copy(named(name, scope or facts.root, at, 0))
     end
     return S
 end

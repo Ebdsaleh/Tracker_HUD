@@ -1,5 +1,6 @@
 -- Lua M1 source facts. Read Tree-sitter nodes; never execute analysed Lua.
 -- All ranges are half-open: one-based lines, zero-based byte columns.
+local keys = require("tracker_hud.adapters.lua.source_keys")
 local M = {}
 local function integer(x) return type(x) == "number" and x >= 0 and x % 1 == 0 end
 function M.before(a, b)
@@ -66,25 +67,6 @@ local function names_in(n)
     end
     return out
 end
-local function scalar_key(n, text, bare)
-    if not n then return nil end
-    if bare and kind(n) == "identifier" then return "s:" .. text(n) end
-    if kind(n) == "string" then
-        local t = text(n)
-        local quote = t:sub(1, 1)
-        if (quote == '"' or quote == "'") and t:sub(-1) == quote
-            and not t:find("\\", 1, true) and not t:find("\n", 1, true) then
-            return "s:" .. t:sub(2, -2)
-        end
-    elseif kind(n) == "number" then
-        local t = text(n)
-        -- Keep exact decimal bytes, not host-number precision or coercion.
-        if t:match("^%d+$") then
-            t = t:gsub("^0+", ""); return "n:" .. (t == "" and "0" or t)
-        end
-    end
-    return nil
-end
 
 function M.build(root, read_text)
     assert(root and type(read_text) == "function", "Lua facts need a syntax root and text reader")
@@ -145,21 +127,34 @@ function M.build(root, read_text)
             e.table_id = "table:" .. M.key(r)
             if not F.tables[e.table_id] then
                 local t = {id = e.table_id, range = r, scope = s, entries = {}, dynamic = false}
-                F.tables[t.id] = t
+                local implicit_index = 0
+                local fields = {}
                 for _, child in ipairs(children(n)) do
+                    if kind(child) == "field" then fields[#fields + 1] = child end
+                end
+                F.tables[t.id] = t
+                for child_index, child in ipairs(fields) do
                     if kind(child) == "field" then
                         local key_node = field(child, "name")
                         local val_node = field(child, "value")
                         if not val_node then
                             local cs = children(child); val_node = cs[#cs]
                         end
-                        local key = scalar_key(key_node, text, not token(child, "["))
+                        local key = keys.from_node(key_node, text, not token(child, "["))
+                        local key_expression = key_node and not key and expression(key_node, s) or nil
                         local v = expression(val_node, s)
-                        if key_node and not key then expression(key_node, s) end
+                        if not key_node then
+                            implicit_index = implicit_index + 1
+                            key = "n:" .. implicit_index
+                            if child_index == #fields and (v.kind == "function_call" or v.kind == "vararg_expression") then
+                                t.open_tail = implicit_index
+                            end
+                        end
                         local name = key_node and text(key_node) or nil
                         if name and (name:sub(1, 1) == '"' or name:sub(1, 1) == "'") then name = name:sub(2, -2) end
                         local o = observation(child, s, "field", name, v)
                         o.table_id, o.key = t.id, key
+                        o.key_expression, o.implicit = key_expression, key_node == nil
                         t.entries[#t.entries + 1] = o; F.fields[#F.fields + 1] = o
                         if not key then t.dynamic = true end
                     end
@@ -167,13 +162,13 @@ function M.build(root, read_text)
             end
         elseif k == "function_definition" then
             function_body(n, s)
-        elseif k == "dot_index_expression" or k == "bracket_index_expression" then
+        elseif k == "dot_index_expression" or k == "bracket_index_expression" or k == "method_index_expression" then
             local cs = children(n)
             local base = field(n, "table") or cs[1]
-            local key_node = field(n, "field") or cs[2]
+            local key_node = field(n, "field") or field(n, "method") or cs[2]
             e.base = expression(base, s)
-            e.key = scalar_key(key_node, text, k == "dot_index_expression")
-            if k == "bracket_index_expression" and key_node then expression(key_node, s) end
+            e.key = keys.from_node(key_node, text, k ~= "bracket_index_expression")
+            if not e.key and key_node then e.key_expression = expression(key_node, s) end
         elseif k == "function_call" then
             F.calls[#F.calls + 1] = {range = r, scope = s}
             -- Visit syntax arguments for nested functions/tables, never call them.
@@ -197,6 +192,10 @@ function M.build(root, read_text)
         local s = scope(parent, r, "function", false, true)
         local params = field(n, "parameters") or list(n, "parameters")
         local start = M.range(body)
+        if kind(field(n, "name")) == "method_index_expression" then
+            local o = observation(n, s, "parameter", "self", {kind = "unknown", reason = "implicit method receiver"}, r, M.range(field(n, "name")))
+            o.implicit = true; define(o, start and start.first)
+        end
         for _, p in ipairs(children(params)) do
             if kind(p) == "identifier" then
                 local o = observation(p, s, "parameter", text(p), {kind = "unknown", reason = "runtime parameter"})

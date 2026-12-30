@@ -4,11 +4,17 @@
 local legacy = require("tracker_hud.symbol_state.legacy")
 local prepared = require("tracker_hud.symbol_snapshot")
 local M = {}
+local function detached(value, seen)
+    if type(value) ~= "table" then return value end
+    seen = seen or {}; if seen[value] then return seen[value] end
+    local out = {}; seen[value] = out
+    for key, item in pairs(value) do out[detached(key, seen)] = detached(item, seen) end
+    return out
+end
 function M.get_member_state(member, context)
     if type(member) == "table" and prepared.has(member) then
-        local out = {}
-        for k, v in pairs(member.symbol_state) do out[k] = v end
-        return out
+        -- Nested resolved_symbol records belong to the prepared snapshot.
+        return detached(member.symbol_state)
     end
     return legacy.get_member_state(member, context)
 end
