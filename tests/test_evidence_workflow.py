@@ -248,6 +248,15 @@ class EvidenceContract(unittest.TestCase):
         self.assertTrue(manifest["source_checks"])
         self.assertEqual(manifest["source_checks"][0]["status"],"BLOCKED")
 
+    def test_capture_cannot_resolve_a_tool_from_parent_path(self):
+        environment=dict(self.env);environment["PATH"]=""
+        marker=self.root/"not-executed"
+        result=support.capture("missing-path",["git","--version"],self.root,environment,self.logs)
+        self.assertEqual(result["status"],"BLOCKED")
+        self.assertIsNone(result["exit_code"])
+        self.assertIn("selected PATH",(self.logs/result["logs"]["stderr"]).read_text())
+        self.assertFalse(marker.exists())
+
     def test_wrong_root_does_not_fall_back_to_parent(self):
         root=self.repo();nested=root/"nested";nested.mkdir()
         with self.assertRaisesRegex(support.Blocked,"Wrong worktree root"):
@@ -295,7 +304,10 @@ class EvidenceContract(unittest.TestCase):
             if name.startswith(("preflight-","postflight-","after-staging-")):
                 return original_capture(name,command,cwd,env,logs,*args,**kwargs)
             if name.startswith(("stage-","pin-")):
-                return original_capture(name,command,cwd,env,logs,*args,**kwargs)
+                record=original_capture(name,command,cwd,env,logs,*args,**kwargs)
+                if record["status"]!="PASS":
+                    record["reason"]=(logs/record["logs"]["stderr"]).read_text(errors="replace")
+                return record
             stdout=b"";code=0
             if name=="isolated-paths":
                 stdout=json.dumps({k:str(Path(env[v])/"nvim") for k,v in (

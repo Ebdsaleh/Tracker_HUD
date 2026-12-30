@@ -122,6 +122,14 @@ def capture(name: str, command: list[str], cwd: Path, env: dict[str, str],
     options = {"start_new_session": True} if os.name != "nt" else {
         "creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
     try:
+        # Windows CreateProcess does not reliably use the child PATH for
+        # executable search. Resolve the selected tool before launch so a
+        # missing isolated prerequisite cannot silently use the parent PATH.
+        if not Path(command[0]).is_absolute():
+            executable = shutil.which(command[0], path=env.get("PATH", ""))
+            if not executable:
+                raise FileNotFoundError("Executable unavailable in selected PATH: " + command[0])
+            command = [str(Path(executable).resolve(strict=True)), *command[1:]]
         process = subprocess.Popen(command, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, **options)
     except OSError as error:
@@ -187,7 +195,8 @@ def capture(name: str, command: list[str], cwd: Path, env: dict[str, str],
 
 def git_output(root: Path, args: list[str], env: dict[str, str],
                logs: Path | None = None, trace: list | None = None, prefix: str = "git") -> str:
-    command = ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", str(root), *args]
+    command = ["git", "--no-optional-locks", "-c", "core.fsmonitor=false",
+               "-c", "core.longpaths=true", "-C", str(root), *args]
     with tempfile.TemporaryDirectory(prefix="trackerhud-git-") as temporary:
         output = logs or Path(temporary)
         name = prefix + "-" + str(len(trace) if trace is not None else 0)

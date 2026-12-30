@@ -175,10 +175,10 @@ def run(args: argparse.Namespace, source: Path | None = None) -> int:
         for label, destination in (("source", stage), ("installed", data_root / "lazy" / "Tracker_HUD")):
             destination.parent.mkdir(parents=True, exist_ok=True)
             clone = execute("stage-"+label, ["git", "-c", "core.hooksPath="+str(hooks), "clone",
-                "--quiet", "--no-hardlinks", "--no-checkout", "--", str(root), str(destination)], timeout=60)
+                "--quiet", "--no-hardlinks", "--no-checkout", "--config", "core.longpaths=true", "--", str(root), str(destination)], timeout=60)
             require(clone, "Local staging failed")
             checkout = execute("pin-"+label, ["git", "-c", "core.hooksPath="+str(hooks), "-c",
-                "core.autocrlf=false", "-C", str(destination), "checkout", "--quiet", "--detach", before["commit"]], timeout=60)
+                "core.autocrlf=false", "-c", "core.longpaths=true", "-C", str(destination), "checkout", "--quiet", "--detach", before["commit"]], timeout=60)
             require(checkout, "Staged source pin failed")
             if git_output(destination,["rev-parse","HEAD"],env) != before["commit"] or git_output(
                     destination,["status","--porcelain=v1","--untracked-files=all"],env):
